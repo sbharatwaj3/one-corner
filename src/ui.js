@@ -198,9 +198,10 @@ function results(p,tall,run,reference,reveal,digits) {
   text(r.time.toFixed(2)+' S',x+38,row)
   text('IDEAL',x,row+12,mint)
   text(reference.time.toFixed(2)+' S',x+38,row+12)
-  const diff=done?(gap>=0?'+':'')+gap.toFixed(2)+' S':'DNF'
+  const roundedGap=Number(gap.toFixed(2)) || 0
+  const diff=done?(roundedGap>=0?'+':'')+roundedGap.toFixed(2)+' S':'DNF'
   text('GAP',tall?x:x+104,tall?row+24:row)
-  text(diff,tall?x+38:x+104,tall?row+24:row+12,gap<=0 && done?mint:white)
+  text(diff,tall?x+38:x+104,tall?row+24:row+12,roundedGap<=0 && done?mint:white)
   if (tall) {
     const cut=tip.length>14?tip.lastIndexOf(' ',14):tip.length
     text(tip.slice(0,cut),x,y+104)

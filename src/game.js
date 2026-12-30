@@ -165,6 +165,7 @@ window.addEventListener('keydown',event=>{
   if(event.repeat || keys.has(code)) return
   keys.add(code)
   if(arrow) {
+    if(state.screen==='race' || state.screen==='lesson') return
     const enabled=buttons.filter(b=>!b.disabled)
     const delta=code==='ArrowDown' || code==='ArrowRight'?1:-1
     const index=enabled.indexOf(document.activeElement)
