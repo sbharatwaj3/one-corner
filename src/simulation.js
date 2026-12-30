@@ -4,6 +4,9 @@ export const course = Object.freeze({
   start: 32, bend: 181, radius: 64, halfWidth: 18, finish: 98
 })
 const { bend, radius, halfWidth, start, finish } = course
+export const tyreLimit = halfWidth - 4
+// Leave enough runoff outside the bend for understeer to play out.
+const outerLimit = 2.5 * halfWidth
 const arc = Math.PI * radius / 2
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
@@ -59,7 +62,7 @@ export function step(car) {
   const gas = phase === 3
   const { s, offset } = road(car.x, car.y)
   // Once an outside tyre leaves the asphalt both drag and lateral grip change.
-  const dirt = Math.abs(offset) + 4 > halfWidth
+  const dirt = Math.abs(offset) > tyreLimit
   if (dirt) car.offTime += DT
   const accel = braking ? -7.5 : gas ? 6.5 : phase === 2 ? -0.52 : 0
   car.load += ((-accel / 7.5) - car.load) * DT * 5
@@ -80,7 +83,8 @@ export function step(car) {
   if (car.y >= finish && car.x > bend) {
     const time = (car.tick - (car.y - finish) / (car.y - prevY)) * DT
     end(car, Math.abs(offset) <= halfWidth ? 'finish' : 'wide', time)
-  } else if (Math.abs(offset) > halfWidth + 12) end(car, offset < 0 ? 'inside' : 'wide')
+  } else if (offset > outerLimit) end(car, 'wide')
+  else if (offset < -halfWidth - 12) end(car, 'inside')
   else if (car.speed < 1) end(car, 'stopped')
   else if (car.tick >= 15 * HZ) end(car, 'timeout')
 }
