@@ -3,9 +3,9 @@ import { HZ, createCar, act, step } from './simulation.js'
 // Both animation frames and input events advance the same wall clock.
 // Never round a frame duration, or long runs will drift between displays.
 export class Run {
-  constructor(now) {
+  constructor(now,track) {
     this.origin = now
-    this.car = createCar()
+    this.car = createCar(track)
     this.trace = []
     this.skids = []
   }

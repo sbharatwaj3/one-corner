@@ -1,6 +1,8 @@
 import { Run } from './run.js'
 import { compare } from './reference.js'
 import { impact, revealDuration } from './ui.js'
+import { dailyCorner } from './daily.js'
+import { dailyBook, bestFinish } from './records.js'
 
 // Count civil dates, including days that are not 24 hours long.
 export function cornerNumber(date) {
@@ -10,19 +12,38 @@ export function cornerNumber(date) {
 export function resultLine(state) {
   const r=state.run.car.result
   const {medal}=compare(r,state.reference)
-  const mode=state.daily?'Daily #'+state.number+' (try '+state.used+'/3)':'Practice'
+  const mode=state.daily?'Daily #'+state.number+' (try '+state.attempt+'/3)':'Practice'
   const result=r.reason==='finish' ? (medal || 'No medal')+' / '+Math.round(r.speed)+' km/h' :
     'DNF / '+({wide:'ran wide',inside:'cut inside',stopped:'stopped',timeout:'time up'})[r.reason]
-  return 'One Corner / '+mode+' / Pine Pass / '+r.time.toFixed(2)+' s / '+result
+  return 'One Corner / '+mode+' / '+state.reference.track.name+' / '+r.time.toFixed(2)+' s / '+result
 }
 
-export function navigation(reference,audio,notify,today=()=>new Date()) {
+export function navigation(reference,audio,notify,today=()=>new Date(),book=dailyBook(),prepare=dailyCorner) {
   const state={
     screen:'title', reference, run:null, number:cornerNumber(today()), used:0,
     daily:false, stats:{runs:0, finishes:0, best:0, GOLD:0, SILVER:0, BRONZE:0},
     sound:true, reduced:false, reveal:revealDuration
   }
   let goAt, stoppedAt, crossedAt, held, returnFocus, countdownFocus, blurred, remaining
+  function updateRecord(slots=book.read(state.number)) {
+    state.used=slots.length
+    state.best=bestFinish(slots)
+    state.temporary=book.temporary
+  }
+  updateRecord()
+  function clock() {
+    const date=today()
+    const next=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1)
+    state.ready=cornerNumber(date)>state.number
+    const seconds=Math.max(0,Math.ceil((next-date)/1000))
+    state.until=state.ready?'READY':[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+      .map(n=>String(n).padStart(2,'0')).join(':')
+  }
+  function completed() {
+    state.run=null
+    clock()
+    show('complete')
+  }
   function show(screen,focus) {
     held=null
     state.screen=screen
@@ -32,7 +53,7 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
     const number=cornerNumber(today())
     if(number!==state.number) {
       state.number=number
-      state.used=0
+      updateRecord()
     }
   }
   function menu(focus) {
@@ -45,7 +66,30 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
     refreshDate()
     state.daily=daily
     state.run=null
-    show('preview')
+    if(!daily) {
+      state.reference=reference
+      return show('preview')
+    }
+    updateRecord()
+    if(state.used>=3) return completed()
+    const number=state.number
+    const line=prepare(number)
+    if(!line.then) {
+      state.reference=line
+      return show('preview')
+    }
+    show('loading')
+    line.then(ref=>{
+      if(number!==state.number) return
+      if(state.screen==='loading') {
+        state.reference=ref
+        show('preview')
+      } else if(state.screen==='help' && state.under==='loading') {
+        state.reference=ref
+        state.under='preview'
+        notify()
+      }
+    })
   }
   function countdown(now,resume=false,focus) {
     if(!resume) {
@@ -61,7 +105,14 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
   function finish(now,quiet=false) {
     state.copied=false
     const result=state.run.car.result
-    const {medal}=compare(result,reference)
+    const {medal}=compare(result,state.reference)
+    if(state.daily) {
+      const slots=book.read(state.number)
+      slots[state.attempt-1]={...result,medal,attempt:state.attempt}
+      book.write(state.number,slots)
+      updateRecord(slots)
+      clock()
+    }
     const stats=state.stats
     stats.runs++
     if(result.reason==='finish') {
@@ -75,7 +126,7 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
     show('result')
   }
   function settle(quiet=false) {
-    if(!quiet && state.sound && state.reveal<impact && compare(state.run.car.result,reference).medal) audio.stamp()
+    if(!quiet && state.sound && state.reveal<impact && compare(state.run.car.result,state.reference).medal) audio.stamp()
     state.reveal=revealDuration
     notify('retry')
   }
@@ -118,8 +169,12 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
       case 'paused': countdown(now,!!state.run); break
       case 'help': help(now); break
       case 'share': show('result','share'); break
-      case 'preview':
-      case 'result': menu(state.daily?'daily':'practice'); break
+      case 'result':
+        if(state.daily && state.used>=3) return completed()
+        menu(state.daily?'daily':'practice'); break
+      case 'complete':
+      case 'loading':
+      case 'preview': menu(state.daily?'daily':'practice'); break
       case 'guide':
       case 'stats':
       case 'settings': menu(state.screen)
@@ -165,6 +220,11 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
     else notify()
   }
   function tick(now) {
+    if(state.screen==='complete' || (state.screen==='result' && state.daily && state.used===3)) {
+      const old=state.until
+      clock()
+      if(old!==state.until) notify()
+    }
     if(state.screen==='result' && state.copied && now>=state.copiedUntil) {
       state.copied=false
       notify()
@@ -182,8 +242,18 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
       }
       if(state.run) state.run.origin+=goAt-stoppedAt
       else {
-        if(state.daily) state.used++
-        state.run=new Run(goAt)
+        if(state.daily) {
+          const slots=book.read(state.number)
+          if(slots.length>=3) {
+            audio.pause()
+            updateRecord(slots)
+            return completed()
+          }
+          state.attempt=slots.push(null)
+          book.write(state.number,slots)
+          updateRecord(slots)
+        }
+        state.run=new Run(goAt,state.reference.track)
       }
       state.regrip=state.run.car.inputs.length===1
       show('race',countdownFocus)
@@ -198,7 +268,7 @@ export function navigation(reference,audio,notify,today=()=>new Date()) {
     } else if(state.screen==='result' && state.reveal<revealDuration) {
       const elapsed=now-crossedAt
       if(elapsed>=revealDuration) return settle()
-      if(state.sound && state.reveal<impact && elapsed>=impact && compare(state.run.car.result,reference).medal)
+      if(state.sound && state.reveal<impact && elapsed>=impact && compare(state.run.car.result,state.reference).medal)
         audio.stamp()
       state.reveal=Math.max(0,elapsed)
       notify()

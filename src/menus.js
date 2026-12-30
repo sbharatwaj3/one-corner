@@ -19,7 +19,7 @@ export function buttonsFor(p) {
   function button(id,rect,label,primary=false,sub='',disabled=false) {
     const [x,y,w,h]=rect
     const bg=disabled?pine:primary?mint:tar
-    const fg=primary?ink:white
+    const fg=disabled?white:primary?ink:white
     plate(p,x-1,y-1,w+2,h+2,ink)
     plate(p,...rect,bg)
     const cx=x+Math.floor(w/2)
@@ -84,23 +84,68 @@ function title(p,ui,state) {
   ui.announcement='One Corner. Today’s corner #'+state.number+'. Choose a mode or How to Play.'
 }
 
-export function preview(p,ui,{daily,number,used}) {
+export function preview(p,ui,{daily,number,used,reference,temporary}) {
   const tall=p.width===180
-  const spent=daily && used>=3
+  const {name,degrees,direction}=reference.track
+  const right=direction<0
+  const turn=degrees+'° '+(right?'RIGHT':'LEFT')
   const mode=daily?'DAILY #'+number:'PRACTICE'
-  const tries=spent?'0 TRIES LEFT':daily?'TRY '+(used+1)+' OF 3':'UNLIMITED'
-  const x=tall?7:12,y=tall?111:8
-  plate(p,x-6,y-6,tall?82:173,tall?151:82,ink)
+  const tries=daily?'TRY '+(used+1)+' OF 3':'UNLIMITED'
+  const x=tall?(right?100:8):12,y=tall?100:(right?70:8)
+  plate(p,x-6,y-6,tall?84:173,tall?171:88,ink)
   p.text(mode,x,y+3,gold)
   if(tall) {
-    p.text('PINE',x,y+18,white,2,true)
-    p.text('PASS',x,y+35,white,2,true)
-  } else p.text('PINE PASS',x,y+18,white,2,true)
-  p.text('90° LEFT',tall?x:x+112,y+(tall?56:24))
-  p.text(tries,x,y+(tall?71:39),mint)
-  ui.button(spent?'practice':'start',[x,y+(tall?89:52),tall?70:100,21],spent?'PRACTICE':'START RUN',true)
-  ui.button('back',tall?[x,y+116,70,21]:[x+105,y+52,56,21],'BACK')
-  ui.announcement=mode+'. Pine Pass, 90 degrees left. '+tries+'. Hold Space or touch the track to brake, release to turn, tap for gas.'
+    name.split(' ').forEach((word,i)=>p.text(word,x,y+19+i*17,white,2,true))
+  } else p.text(name,x,y+18,white,2,true)
+  p.text(turn,tall?x:x+161-6*turn.length,y+(tall?58:3))
+  p.text(tries,x,y+(tall?73:40),mint)
+  ui.button('start',[x,y+(tall?101:55),tall?71:100,21],'START RUN',true)
+  ui.button('back',tall?[x,y+128,71,21]:[x+105,y+55,56,21],'BACK')
+  ui.announcement=mode+'. '+name+', '+turn+'. '+tries+'. Hold Space or touch the track to brake, release to turn, tap for gas.'
+  if(daily && temporary) {
+    p.text('NO SAVES',tall?x:x+113,y+(tall?86:40),red)
+    ui.announcement+=' Storage unavailable. Progress lasts until reload.'
+  }
+}
+
+function dailyStatus(p,ui,screen,state,stamp) {
+  const {number,best,until,ready,temporary}=state
+  const tall=p.width===180
+  const x=tall?15:12,y=tall?129:9
+  vista(p)
+  p.text('DAILY #'+number,x,y,gold)
+  if(screen==='loading') {
+    p.text('CHECKING',x,y+21,white,2,true)
+    p.text('THE LINE...',x,y+40,mint,2,true)
+    ui.button('back',[x,y+86,130,23],'BACK')
+    ui.announcement='Preparing the racing line.'
+    return
+  }
+  p.text('3/3',x+113,y,white)
+  p.box(x,y+14,131,1,tar)
+  p.text(ready?'DAILY BEST':"TODAY'S BEST",x,y+22)
+  if(best) {
+    const speed=String(Math.round(best.speed))
+    p.text(speed,x,y+36,gold,3,true)
+    p.text('KM/H',x+speed.length*18+5,y+50)
+    if(best.medal) stamp(p,x+115,y+43,best.medal,400)
+    p.text((best.medal||'NO MEDAL')+' / '+best.time.toFixed(2)+' S',x,y+65)
+    ui.announcement='Best finish. '+speed+' km/h, '+(best.medal||'no medal')+', '+best.time.toFixed(2)+' seconds.'
+  } else {
+    p.text('NO FINISH',x,y+39,white,2,true)
+    p.text('ALL TRIES USED',x,y+65,gold)
+    ui.announcement='No finish. All tries used.'
+  }
+  p.box(x,y+81,131,1,tar)
+  p.text(ready?'NEW CORNER READY':'NEXT CORNER',x,y+90,mint)
+  if(!ready) p.text(until,x+81,y+90)
+  if(temporary) p.text('NOT SAVED ON RELOAD',x,y+104,red)
+  const top=y+(tall?120:115),w=tall?150:132
+  ui.button(ready?'daily':'practice',[x,top,w,22],ready?'DAILY CORNER':'PRACTICE',true)
+  if(ready) ui.button('practice',[x,top+26,w-49,21],'PRACTICE')
+  ui.button('menu',ready?[x+w-45,top+26,45,21]:[x,top+26,w,21],'MENU')
+  ui.announcement+=' '+(ready?'New daily corner ready.':'Next corner at local midnight.')+
+    (temporary?' Storage unavailable. Progress lasts until reload.':'')
 }
 
 function illustration(p,x,y,i) {
@@ -150,7 +195,7 @@ function guide(p,ui) {
   const y=tall?173:104
   p.box(10,y,p.width-20,1,tar)
   p.text('GAP TO PERFECT LINE',12,y+8,mint)
-  const medals=['GOLD  +0.20 S','SILVER +0.65 S','BRONZE +1.25 S']
+  const medals=['GOLD  +0.15 S','SILVER +0.35 S','BRONZE +0.90 S']
   medals.forEach((label,i)=>p.text(label,tall?12:12+i*102,y+21+(tall?i*12:0),[gold,white,red][i]))
   if(tall) {
     p.text('NO MEDAL IF SLOWER /',12,y+61)
@@ -165,6 +210,7 @@ function guide(p,ui) {
 
 export function menus(p,ui,screen,state,stamp) {
   if(screen==='title') return title(p,ui,state)
+  if(screen==='complete' || screen==='loading') return dailyStatus(p,ui,screen,state,stamp)
   const tall=p.width===180
   const {text,width:w}=p
   p.data.fill(ink)
@@ -210,7 +256,9 @@ export function menus(p,ui,screen,state,stamp) {
 
 const cards={
   title:['ONE CORNER','DAILY HAS THREE TRIES.','PRACTICE IS UNLIMITED.','PICK HOW TO PLAY FOR','THE THREE CONTROLS.'],
-  preview:['PINE PASS','FOLLOW THE GREEN LINE.','HOLD SPACE OR TOUCH,','RELEASE, THEN TAP.','WATCH FOR NOW!'],
+  loading:['PREVIEW','CHECKING YOUR CORNER','AND FINDING A CLEAN','LINE TO THE FINISH.'],
+  preview:['THE LINE','FOLLOW THE GREEN LINE.','HOLD SPACE OR TOUCH,','RELEASE, THEN TAP.','WATCH FOR NOW!'],
+  complete:['DAILY','BEST MEDAL WINS, THEN','SHORTEST TIME. RETURN','AT LOCAL MIDNIGHT FOR','THREE FRESH TRIES.'],
   guide:['TIMING','ACT ON EACH NOW CUE.','THE CAR STEERS FOR YOU.','BRAKE TOO LATE AND YOU','WILL RUN WIDE.'],
   stats:['STATS','RUNS INCLUDE MISSES.','BEST EXIT COUNTS ONLY','FINISHES. BOTH MODES','COUNT THIS SESSION.'],
   settings:['SETTINGS','MUTE ALL RACE SOUNDS','OR CUT SHAKE, STREAKS','AND THE MEDAL FLASH.','RELOAD TO RESET.'],
@@ -245,12 +293,17 @@ export function modal(p,ui,state) {
     const note=run?.car.inputs.length===1?'RE-HOLD BRAKE AT GO':daily?tries:'UNLIMITED PRACTICE'
     text(note,x+12,y+31,gold)
     ui.button('resume',[x+12,y+47,136,21],'RESUME',true)
-    ui.button('restart',[x+12,y+73,136,21],'RESTART',false,'',daily && used>=3)
+    const cost=daily?(used>=3?'NO TRIES LEFT':'1 TRY AT GO'):''
+    ui.button('restart',[x+12,y+73,136,22],'RESTART',false,cost,daily && used>=3)
     ui.button('menu',[x+12,y+99,136,21],'MENU')
-    ui.announcement='Paused. '+note
+    ui.announcement='Paused. '+note+(daily?'. Restart. '+cost:'')
   } else {
     if(screen==='help') {
       const [name,...lines]=cards[state.under]
+      if(daily && state.under==='result' && used===3) {
+        lines[2]='ESC FOR DAILY BEST.'
+        lines[3]='MENU GOES HOME.'
+      }
       text(name,x+10,y+12,gold,2,true)
       lines.forEach((line,i)=>text(line,x+10,y+39+i*13))
       ui.announcement=name+'. '+lines.join(' ')

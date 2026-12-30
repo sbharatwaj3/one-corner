@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import {findReference} from '../src/reference.js'
 import {HZ} from '../src/simulation.js'
+import {dailyCorner} from '../src/daily.js'
+import {cornerNumber} from '../src/navigation.js'
 
 class Control extends EventTarget {
   style = {}
@@ -32,6 +34,10 @@ Object.assign(globalThis,{
   requestAnimationFrame:fn=>{ nextFrame=fn }
 })
 performance.now=()=>now
+const saved=new Map()
+Object.defineProperty(globalThis,'localStorage',{value:{
+  setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)??null,removeItem:k=>saved.delete(k)
+}})
 await import('../src/game.js')
 const ref=findReference()
 const key=(type,code='Space',repeat=false)=>window.fire(type,{code,repeat})
@@ -168,6 +174,7 @@ for(const touch of [true,false]) {
 
 click('menu')
 click('daily')
+const daily=dailyCorner(cornerNumber(new Date()))
 expect('START RUN')
 assert.match(controls['[role=status]'].textContent,/TRY 1 OF 3/)
 click('start')
@@ -192,7 +199,7 @@ expect('RESUME')
 tap('Escape')
 advance(now+3000)
 const origin=now
-for(const [i,tick] of ref.inputs.entries()) {
+for(const [i,tick] of daily.inputs.entries()) {
   advance(origin+tick*1000/HZ)
   key(i===1?'keyup':'keydown')
 }
@@ -205,7 +212,9 @@ let copied
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async line=>{copied=line}}})
 click('share')
 await Promise.resolve()
-assert.match(copied,/Daily #\d+.*try 2\/3.*GOLD.*120 km\/h/)
+assert.match(copied,/Daily #\d+.*try 2\/3.*GOLD/)
+assert.ok(copied.endsWith(Math.round(daily.speed)+' km/h'))
+assert.ok(copied.includes(daily.track.name))
 console.log(copied)
 assert.equal(get('share')['aria-label'],'SHARE / COPIED')
 navigator.clipboard.writeText=async()=>{throw Error('denied')}
@@ -220,9 +229,15 @@ click('retry')
 advance(now+19000)
 expect('TRY AGAIN / 0 LEFT')
 assert.ok(get('retry').disabled)
+assert.match(controls['[role=status]'].textContent,/Best.*KM\/H/)
+tap('Escape')
+expect('PRACTICE')
+assert.match(controls['[role=status]'].textContent,/Best finish.*GOLD/)
 click('menu')
 click('daily')
 expect('PRACTICE')
+click('practice')
+expect('START RUN')
 tap('Escape')
 click('stats')
 expect('BACK')
@@ -235,3 +250,31 @@ assert.equal(get('sound')['aria-pressed'],'false')
 assert.equal(get('motion')['aria-pressed'],'true')
 tap('Escape')
 expect('DAILY CORNER')
+await import('../src/game.js?reload')
+click('daily')
+expect('PRACTICE')
+assert.match(controls['[role=status]'].textContent,/Best finish.*GOLD/)
+
+// Exercise the browser's asynchronous module entry point in-process.
+// Hold its response until after the player has asked to see the map.
+saved.clear()
+let sendDay
+globalThis.Worker=class {
+  constructor(url,options) {
+    assert.equal(options.type,'module')
+    sendDay=async()=>{
+      globalThis.self={postMessage:data=>this.onmessage({data:structuredClone(data)})}
+      await import(url)
+      self.onmessage({data:this.number})
+    }
+  }
+  postMessage(number) { this.number=number }
+  terminate() {}
+}
+await import('../src/game.js?async')
+click('daily')
+expect('BACK')
+assert.match(controls['[role=status]'].textContent,/Preparing/)
+await sendDay()
+expect('START RUN')
+assert.ok(controls['[role=status]'].textContent.includes(daily.track.name))
