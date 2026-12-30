@@ -372,8 +372,9 @@ function statsScreen(p,ui,state,stamp) {
     ui.add(side===1?'nextDay':'previousDay',[x,bar,24,23],side===1?'Next day':'Previous day',disabled)
   }
   ui.announcement='Daily stats. Streak '+s.streak+' '+days+'. Best exit '+speed+' km/h. '+
-    medals.map(m=>s[m]+' '+m).join(', ')+'. '+note+'. '+date+'. '+result+'. '+detail+
-    '. '+(stats.runs?'This session across both modes. '+stats.finishes+' finishes in '+stats.runs+' runs.':'')+
+    medals.map(m=>s[m]+' '+m).join(', ')+'. '+note+'. '+date+'. '+result+
+    (detail?'. '+detail:'')+'. '+
+    (stats.runs?'This session across both modes. '+stats.finishes+' finishes in '+stats.runs+' runs.':'')+
     storageWarning(state)
 }
 

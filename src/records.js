@@ -15,7 +15,7 @@ function validResult(r) {
   return ['finish','wide','inside','stopped','timeout'].includes(r?.reason) &&
     Number.isFinite(r.time) && r.time>0 && r.time<=15 &&
     Number.isFinite(r.speed) && r.speed>=0 && r.speed<=130 &&
-    (r.medal==null || (typeof r.medal==='string' && Object.hasOwn(rank,r.medal)))
+    (r.medal==null || (r.reason==='finish' && typeof r.medal==='string' && Object.hasOwn(rank,r.medal)))
 }
 
 function systemMotion() {
