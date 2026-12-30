@@ -17,6 +17,6 @@ try {
   console.log('One Corner  ' + address)
   if (!process.argv.includes('--no-open')) openBrowser(address)
 } catch (error) {
-  console.error('Could not start One Corner (' + error.code + ')')
+  console.error('Could not start One Corner (' + (error.code || error.message) + ')')
   process.exitCode = 1
 }

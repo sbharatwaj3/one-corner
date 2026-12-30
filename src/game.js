@@ -167,7 +167,8 @@ window.addEventListener('keydown',event=>{
   if(arrow) {
     const enabled=buttons.filter(b=>!b.disabled)
     const delta=code==='ArrowDown' || code==='ArrowRight'?1:-1
-    focus(enabled[(enabled.indexOf(document.activeElement)+delta+enabled.length)%enabled.length])
+    const index=enabled.indexOf(document.activeElement)
+    focus(enabled[index<0?(delta>0?0:enabled.length-1):(index+delta+enabled.length)%enabled.length])
   } else if(key==='?') activate('help')
   else if(code==='Escape') activate('back')
   else if(code==='Pause') {
