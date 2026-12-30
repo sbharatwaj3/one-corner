@@ -3,7 +3,7 @@ import { layout, scenery, drawCar, path } from './scene.js'
 import { createCar, course, HZ } from './simulation.js'
 import { compare } from './reference.js'
 import { driving } from './driving.js'
-import { plate, menus, modal, buttonsFor, preview, tools } from './menus.js'
+import { plate, menus, modal, buttonsFor, preview, tools, lessonPanel, lessonDone } from './menus.js'
 
 const cues = ['HOLD TO BRAKE','RELEASE TO TURN','TAP FOR GAS','FULL THROTTLE']
 const accents = [red,gold,mint,mint]
@@ -88,15 +88,19 @@ function timing(p,tall,car,reference,regrip=false) {
   box(right-2,bar-2,2,8,white)
 }
 
-function legend(p,tall,right) {
+function legend(p,tall,right,practice) {
   const y=tall?235:p.height-24
   if(!tall) p.box(0,y,p.width,p.height-y,ink)
-  const x=tall?(right?88:8):66, top=y+9
+  const x=tall?(right?88:8):practice?10:66, top=y+9
   p.box(x,top+2,18,2,gold)
-  p.text(tall?'YOU':'YOUR LINE',x+24,top)
-  const target=tall?x:174, row=tall?top+12:top
+  p.text(tall || practice?'YOU':'YOUR LINE',x+24,top)
+  const target=tall?x:practice?68:174, row=tall?top+12:top
   for(let i=0;i<3;i++) p.box(target+i*7,row+2,4,2,mint)
-  p.text(tall?'PERFECT':'PERFECT LINE',target+24,row)
+  p.text(tall || practice?'PERFECT':'PERFECT LINE',target+24,row)
+  if(practice) {
+    if(tall) p.box(0,271,180,17,ink)
+    p.text('MAP / ESC OR SWIPE RIGHT',tall?18:165,tall?277:top,white)
+  }
 }
 
 function lastTry(p,tall,state,ui) {
@@ -230,7 +234,8 @@ export function display(portrait) {
       menus(p,ui,screen,state,stamp)
     } else if(screen==='race' || crossing || (run && !car.result)) {
       const cam=drive(run,reference,crossing?reveal:0,reduced)
-      timing(p,portrait,car,reference,state.regrip)
+      if(run.cues) lessonPanel(p,ui,state)
+      else timing(p,portrait,car,reference,state.regrip)
       if(screen==='race') {
         if(car.tick<0.8*HZ) {
           const left=cam.x-12,top=cam.y-(portrait?35:track.direction<0?-16:23)
@@ -243,7 +248,10 @@ export function display(portrait) {
       p.data.set(screen==='result'?clean.data:bg.data)
       const t=revealing?Math.max(0,reveal-155):revealDuration
       path(p,view,reference.trace,mint,true,Math.min(1,t/550))
-      if(run) {
+      if(screen==='lessonDone') {
+        drawCar(p,view,car)
+        lessonDone(p,ui,state)
+      } else if(run) {
         const lead=path(p,view,run.trace,gold,false,Math.min(1,Math.max(0,(t-60)/690)))
         if(lead && revealing && t<750) {
           box(lead[0]-2,lead[1]-2,5,5,gold)
@@ -251,7 +259,7 @@ export function display(portrait) {
         }
         ui.announcement=results(p,portrait,run,reference,reveal,digits).announcement
         if(state.daily && state.used===3) lastTry(p,portrait,state,ui)
-        else legend(p,portrait,track.direction<0)
+        else legend(p,portrait,track.direction<0,state.daily===false)
       } else {
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
@@ -272,6 +280,7 @@ export function display(portrait) {
         ui.button('menu',[x+bw+4,y,40,23],'MENU',spent)
         ui.button('share',[x+bw+48,y,portrait?52:46,23],state.copied?'COPIED':'SHARE')
         ui.announcement+=' '+left+'.'
+        if(!state.daily) ui.announcement+=' Escape or swipe right to return to the practice map.'
         if(state.daily && state.temporary) {
           if(!spent) {
             const left=portrait?(track.direction<0?97:8):4

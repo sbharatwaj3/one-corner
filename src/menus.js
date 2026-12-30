@@ -32,7 +32,7 @@ export function buttonsFor(p) {
 
 export function tools(p,ui,screen) {
   const x=p.width-28
-  if(screen==='race' || screen==='countdown') {
+  if(screen==='race' || screen==='lesson' || screen==='countdown') {
     plate(p,x,31,22,22,ink)
     p.box(x+6,37,3,10,white)
     p.box(x+13,37,3,10,white)
@@ -92,15 +92,22 @@ export function preview(p,ui,{daily,number,used,reference,temporary}) {
   const mode=daily?'DAILY #'+number:'PRACTICE'
   const tries=daily?'TRY '+(used+1)+' OF 3':'UNLIMITED'
   const x=tall?(right?100:8):12,y=tall?100:(right?70:8)
-  plate(p,x-6,y-6,tall?84:173,tall?171:88,ink)
+  const panelWidth=daily?161:180
+  plate(p,x-6,y-6,tall?84:panelWidth+12,tall?(daily?171:177):88,ink)
   p.text(mode,x,y+3,gold)
   if(tall) {
     name.split(' ').forEach((word,i)=>p.text(word,x,y+19+i*17,white,2,true))
   } else p.text(name,x,y+18,white,2,true)
-  p.text(turn,tall?x:x+161-6*turn.length,y+(tall?58:3))
+  p.text(turn,tall?x:x+panelWidth-6*turn.length,y+(tall?58:3))
   p.text(tries,x,y+(tall?73:40),mint)
-  ui.button('start',[x,y+(tall?101:55),tall?71:100,21],'START RUN',true)
-  ui.button('back',tall?[x,y+128,71,21]:[x+105,y+55,56,21],'BACK')
+  if(daily) {
+    ui.button('start',tall?[x,y+101,71,21]:[x,y+55,100,21],'START RUN',true)
+    ui.button('back',tall?[x,y+128,71,21]:[x+105,y+55,56,21],'BACK')
+  } else {
+    ui.button('start',tall?[x,y+91,71,21]:[x,y+55,68,21],'START RUN',true)
+    ui.button('new',tall?[x,y+117,71,21]:[x+72,y+55,70,21],'NEW CORNER')
+    ui.button('back',tall?[x,y+143,71,21]:[x+146,y+55,34,21],'BACK')
+  }
   ui.announcement=mode+'. '+name+', '+turn+'. '+tries+'. Hold Space or touch the track to brake, release to turn, tap for gas.'
   if(daily && temporary) {
     p.text('NO SAVES',tall?x:x+113,y+(tall?86:40),red)
@@ -173,6 +180,81 @@ function illustration(p,x,y,i) {
   if(i===2) for(let j=-4;j<=4;j++) box(x+45-Math.abs(j),y+17+j,3,1,mint)
 }
 
+export function lessonPanel(p,ui,{run,regrip,early}) {
+  const tall=p.width===180
+  const {box,text,width:w,height:h}=p
+  const {car,waiting,cues}=run
+  const phase=car.inputs.length
+  // Keep the braking picture up while the player holds. After release,
+  // let them see the turn before introducing the throttle.
+  const braking=phase===1 && (!waiting || regrip)
+  const turning=phase===2 && car.tick-cues[1]<(cues[2]-cues[1])/2
+  const step=braking?0:turning?1:Math.min(phase,2)
+  const color=[red,gold,mint][step]
+  const ready=waiting || regrip
+  const title=phase===3?'EXIT':['BRAKE','TURN IN','THROTTLE'][step]
+  let cue='GET READY'
+  if(early) cue='LIFT FIRST'
+  else if(regrip) cue='HOLD AGAIN'
+  else if(waiting) cue=['HOLD NOW','RELEASE NOW','TAP NOW'][phase]
+  else if(braking) cue='HOLD STEADY'
+  else if(turning) cue='TURNING'
+  else if(phase===3) cue=Math.round(car.speed*3.6)+' KM/H'
+  const left=tall?9:65, top=tall?46:23
+  plate(p,4,4,tall?143:phase===3?167:205,tall?71:48,ink)
+  illustration(p,9,9,step)
+  text('LESSON '+(step+1)+'/3',65,10,white)
+  text(title,tall?65:136,tall?25:10,color)
+  text(cue,left,top,early?gold:ready?color:white,2,true)
+  if(phase<3) {
+    const start=cues[phase-1] || 0
+    const progress=(car.tick-start)/(cues[phase]-start)
+    const width=tall?133:195,y=tall?67:44
+    box(9,y,width,3,tar)
+    box(9,y,Math.round(width*progress),3,color)
+    box(7+width,y-1,2,5,white)
+  }
+
+  const pad=[tall?7:52,h-(tall?49:35),tall?166:216,tall?42:30]
+  const [x,y,pw,ph]=pad,mid=x+pw/2
+  const pressed=phase===1 && !regrip
+  let label='WAIT FOR THE CUE'
+  if(early) label='TOO EARLY'
+  else if(phase===3) label='FULL THROTTLE'
+  else if(pressed) label='BRAKING'
+  else if(ready) label='SPACE OR TOUCH HERE'
+  const bg=early?gold:ready?mint:pressed?gold:tar
+  plate(p,x-2,y-2,pw+4,ph+4,ink)
+  plate(p,...pad,bg)
+  const fg=bg===tar?white:ink
+  center(p,label,mid,y+ph/2-3,fg)
+  for(const side of [-1,1]) for(let i=0;i<3;i++)
+    box(mid+side*(pw/2-10-i*4)-1,y+ph/2-5,2,11,fg)
+  ui.announcement=phase===3?'Full throttle.':cue+'. '+title+'. '+label+'.'
+  ui.add('drive',pad,phase===3?'FULL THROTTLE':cue+' / '+title)
+  if(phase<3) ui.button('skipLesson',tall?[7,79,78,22]:[213,6,75,22],'SKIP LESSON')
+}
+
+export function lessonDone(p,ui,{run,temporary}) {
+  const tall=p.width===180
+  const {text}=p
+  const x=tall?10:12,y=tall?202:8
+  const speed=Math.round(run.car.result.speed)+' KM/H'
+  plate(p,x-6,y-6,172,118,ink)
+  for(let i=0;i<5;i++) for(let j=0;j<3;j++) if((i+j)%2===0)
+    p.box(x+i*3,y+1+j*3,3,3,white)
+  text('LESSON COMPLETE',x+21,y+2,mint)
+  text(speed,x,y+16,gold,2,true)
+  text('EXIT',x+106,y+23)
+  text('BRAKING GAVE YOU GRIP.',x,y+39)
+  text('YOU HELD THE LINE AND',x,y+51)
+  text('POWERED OUT CLEANLY.',x,y+63)
+  if(temporary) text('NOT SAVED ON RELOAD',x,y+76,red)
+  ui.button('free',[x,y+87,160,22],'FREE PRACTICE',true)
+  ui.announcement='Lesson complete. '+speed+' exit. Braking gave you grip. You held the line and powered out cleanly.'+
+    (temporary?' Storage unavailable. Progress lasts until reload.':'')
+}
+
 function guide(p,ui) {
   const tall=p.width===180
   const steps=[['1 BRAKE','HOLD SPACE','OR THE TRACK'],['2 TURN IN','RELEASE TO','START TURNING'],['3 THROTTLE','TAP ONCE','ON EXIT']]
@@ -215,7 +297,12 @@ export function menus(p,ui,screen,state,stamp) {
   const {text,width:w}=p
   p.data.fill(ink)
   text(entries.find(([id])=>id===screen)[1],10,11,white,2,true)
-  if(screen==='guide') guide(p,ui)
+  if(screen==='guide') {
+    guide(p,ui)
+    ui.button('lesson',tall?[10,282,100,26]:[155,151,100,23],'REPLAY LESSON',true)
+    ui.button('back',tall?[114,282,56,26]:[259,151,49,23],'BACK')
+    return
+  }
   else {
     const y=tall?49:38
     const x=tall?10:36
@@ -260,6 +347,8 @@ const cards={
   preview:['THE LINE','FOLLOW THE GREEN LINE.','HOLD SPACE OR TOUCH,','RELEASE, THEN TAP.','WATCH FOR NOW!'],
   complete:['DAILY','BEST MEDAL WINS, THEN','SHORTEST TIME. RETURN','AT LOCAL MIDNIGHT FOR','THREE FRESH TRIES.'],
   guide:['TIMING','ACT ON EACH NOW CUE.','THE CAR STEERS FOR YOU.','BRAKE TOO LATE AND YOU','WILL RUN WIDE.'],
+  lesson:['LESSON','THE CAR WAITS AT NOW.','USE SPACE OR THE PAD','AT THE BOTTOM. TAKE','YOUR TIME.'],
+  lessonDone:['PRACTICE','NOW TRY AT FULL SPEED.','RETRY THE SAME BEND OR','GO BACK TO THE MAP FOR','A NEW CORNER.'],
   stats:['STATS','RUNS INCLUDE MISSES.','BEST EXIT COUNTS ONLY','FINISHES. BOTH MODES','COUNT THIS SESSION.'],
   settings:['SETTINGS','MUTE ALL RACE SOUNDS','OR CUT SHAKE, STREAKS','AND THE MEDAL FLASH.','RELOAD TO RESET.'],
   countdown:['GET READY','WAIT FOR GO. THEN HOLD','AT THE FIRST NOW CUE.','RESUMING NEVER COSTS','AN EXTRA TRY.'],
@@ -290,7 +379,7 @@ export function modal(p,ui,state) {
   if(screen==='paused') {
     text('PAUSED',x+12,y+10,white,2,true)
     const tries=used===2?'1 DAILY TRY LEFT':(3-used)+' DAILY TRIES LEFT'
-    const note=run?.car.inputs.length===1?'RE-HOLD BRAKE AT GO':daily?tries:'UNLIMITED PRACTICE'
+    const note=run?.car.inputs.length===1?'RE-HOLD BRAKE AT GO':daily?tries:run?.cues?'GUIDED LESSON':'UNLIMITED PRACTICE'
     text(note,x+12,y+31,gold)
     ui.button('resume',[x+12,y+47,136,21],'RESUME',true)
     const cost=daily?(used>=3?'NO TRIES LEFT':'1 TRY AT GO'):''
@@ -303,6 +392,13 @@ export function modal(p,ui,state) {
       if(daily && state.under==='result' && used===3) {
         lines[2]='ESC FOR DAILY BEST.'
         lines[3]='MENU GOES HOME.'
+      }
+      if(!daily && state.under==='result') {
+        lines[2]='ESC OR SWIPE RIGHT FOR'
+        lines[3]='THE PRACTICE MAP.'
+      }
+      if(!daily && state.under==='preview') {
+        lines[3]='NEW CORNER CHANGES MAP.'
       }
       text(name,x+10,y+12,gold,2,true)
       lines.forEach((line,i)=>text(line,x+10,y+39+i*13))

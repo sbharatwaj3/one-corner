@@ -1,7 +1,7 @@
-import { Run } from './run.js'
+import { Run, Lesson } from './run.js'
 import { compare } from './reference.js'
 import { impact, revealDuration } from './ui.js'
-import { dailyCorner } from './daily.js'
+import { dailyCorner, practiceCorner } from './daily.js'
 import { dailyBook, bestFinish } from './records.js'
 
 // Count civil dates, including days that are not 24 hours long.
@@ -22,7 +22,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   const state={
     screen:'title', reference, run:null, number:cornerNumber(today()), used:0,
     daily:false, stats:{runs:0, finishes:0, best:0, GOLD:0, SILVER:0, BRONZE:0},
-    sound:true, reduced:false, reveal:revealDuration
+    sound:true, reduced:false, reveal:revealDuration, learned:book.lessonComplete()
   }
   let goAt, stoppedAt, crossedAt, held, returnFocus, countdownFocus, blurred, remaining
   function updateRecord(slots=book.read(state.number)) {
@@ -46,6 +46,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   }
   function show(screen,focus) {
     held=null
+    state.early=false
     state.screen=screen
     notify(focus)
   }
@@ -62,14 +63,29 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     refreshDate()
     show('title',focus)
   }
-  function preview(daily) {
+  let lastPractice=reference.track
+  function lesson(now) {
     refreshDate()
-    state.daily=daily
+    state.daily=false
+    state.regrip=false
+    state.reference=reference
+    state.run=new Lesson(now,reference)
+    if(state.sound) audio.start()
+    show('lesson')
+  }
+  function practice() {
+    audio.pause()
+    refreshDate()
+    state.daily=false
+    state.reference=practiceCorner(lastPractice)
+    lastPractice=state.reference.track
     state.run=null
-    if(!daily) {
-      state.reference=reference
-      return show('preview')
-    }
+    show('preview','start')
+  }
+  function dailyPreview() {
+    refreshDate()
+    state.daily=true
+    state.run=null
     updateRecord()
     if(state.used>=3) return completed()
     const number=state.number
@@ -105,6 +121,13 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function finish(now,quiet=false) {
     state.copied=false
     const result=state.run.car.result
+    if(state.run instanceof Lesson) {
+      book.completeLesson()
+      state.learned=true
+      state.temporary=book.temporary
+      if(!quiet && state.sound) audio.finish(true)
+      return show('lessonDone')
+    }
     const {medal}=compare(result,state.reference)
     if(state.daily) {
       const slots=book.read(state.number)
@@ -133,10 +156,10 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function pause(now) {
     audio.pause()
     if(state.screen==='result' && state.reveal<revealDuration) settle(true)
-    if(!['countdown','race'].includes(state.screen)) return
-    if(state.screen==='race') {
+    if(!['countdown','race','lesson'].includes(state.screen)) return
+    if(state.screen!=='countdown') {
       stoppedAt=now
-      state.run.advance(now)
+      if(!(state.run instanceof Lesson && state.regrip)) state.run.advance(now)
       if(state.run.car.result) return finish(now,true)
     }
     show('paused')
@@ -144,7 +167,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function help(now,focus) {
     if(state.screen==='help') {
       const screen=state.under
-      if(screen==='race' || screen==='countdown') {
+      if(screen==='race' || screen==='lesson' || screen==='countdown') {
         if(blurred) show('paused')
         else if(screen==='countdown') {
           if(state.sound) audio.start()
@@ -157,21 +180,28 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     blurred=false
     const screen=state.screen
     if(screen==='countdown') remaining=Math.max(0,goAt-now)
-    if(screen==='race' || screen==='countdown' || screen==='result') pause(now)
+    if(['race','lesson','countdown','result'].includes(screen)) pause(now)
     state.under=state.screen==='paused'?screen:state.screen
     returnFocus=focus
     show('help')
   }
   function back(now) {
     switch(state.screen) {
+      case 'lesson':
       case 'race':
       case 'countdown': pause(now); break
       case 'paused': countdown(now,!!state.run); break
       case 'help': help(now); break
       case 'share': show('result','share'); break
       case 'result':
-        if(state.daily && state.used>=3) return completed()
-        menu(state.daily?'daily':'practice'); break
+        if(!state.daily) {
+          audio.pause()
+          state.run=null
+          return show('preview')
+        }
+        if(state.used>=3) return completed()
+        menu('daily'); break
+      case 'lessonDone': practice(); break
       case 'complete':
       case 'loading':
       case 'preview': menu(state.daily?'daily':'practice'); break
@@ -180,12 +210,16 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'settings': menu(state.screen)
     }
   }
-  function activate(id,now,focus) {
+  function activate(id,now=0,focus) {
     switch(id) {
       case 'help': help(now,focus); break
       case 'back': back(now); break
-      case 'daily':
-      case 'practice': preview(id==='daily'); break
+      case 'daily': dailyPreview(); break
+      case 'practice': return state.learned?practice():lesson(now)
+      case 'lesson': lesson(now); break
+      case 'skipLesson':
+      case 'free':
+      case 'new': practice(); break
       case 'guide':
       case 'stats':
       case 'settings': show(id); break
@@ -195,8 +229,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         notify()
         break
       case 'motion': state.reduced=!state.reduced; notify(); break
+      case 'restart': return state.run instanceof Lesson?lesson(now):countdown(now)
       case 'start':
-      case 'restart':
       case 'retry': countdown(now); break
       case 'pause': pause(now); break
       case 'resume': countdown(now,!!state.run); break
@@ -205,7 +239,33 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'share': show('share'); break
     }
   }
+  function coachInput(source,down,now) {
+    const run=state.run
+    if(run.car.inputs.length===3) return
+    if(state.regrip) {
+      if(!down) return
+      held=source
+      state.regrip=false
+      run.resume(now)
+    } else {
+      if(down ? held!==null : held!==source) return
+      held=down?source:null
+      if(state.early) {
+        state.early=false
+        return notify()
+      }
+      const accepted=run.input(now,down?'down':'up')
+      state.early=down && !accepted
+      // An early lift cannot send the car off the road. Freeze until
+      // the player has picked up the brake with a new press.
+      state.regrip=!down && !accepted
+    }
+    if(state.regrip || run.waiting) audio.pause()
+    else if(state.sound) audio.start()
+    notify()
+  }
   function input(source,down,now) {
+    if(state.screen==='lesson') return coachInput(source,down,now)
     if(state.screen!=='race') return
     if(down) {
       if(held!==null) return
@@ -256,9 +316,17 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         state.run=new Run(goAt,state.reference.track)
       }
       state.regrip=state.run.car.inputs.length===1
-      show('race',countdownFocus)
+      show(state.run instanceof Lesson?'lesson':'race',countdownFocus)
     }
-    if(state.screen==='race') {
+    if(state.screen==='lesson') {
+      const run=state.run
+      if(state.regrip || run.waiting) return
+      run.advance(now)
+      if(run.car.result) return finish(now)
+      if(run.waiting) audio.pause()
+      else if(state.sound) audio.update(run.car)
+      notify()
+    } else if(state.screen==='race') {
       state.run.advance(now)
       if(state.run.car.result) finish(now)
       else {

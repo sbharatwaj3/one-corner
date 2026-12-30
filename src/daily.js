@@ -37,14 +37,24 @@ function suitable(ref) {
     medal([brake-18,turn+18,gas+18])==='BRONZE'
 }
 
-export function dailyCorner(number) {
-  const pick=sequence(number)
+function checkedCorner(seed,previous) {
+  const pick=sequence(seed)
   for(let index=0;index<128;index++) {
     const track=candidate(pick)
     if(track.approach<130 || track.approach>181) continue
+    if(previous && (track.name===previous.name ||
+      (track.direction===previous.direction && track.degrees===previous.degrees))) continue
     const ref=findReference(track)
     if(!suitable(ref)) continue
-    return {...ref,number,generation,index}
+    return {...ref,generation,index}
   }
-  throw Error('No suitable daily corner')
+  throw Error('No suitable corner')
+}
+
+export function dailyCorner(number) {
+  return {...checkedCorner(number),number}
+}
+
+export function practiceCorner(previous) {
+  return checkedCorner(Math.floor(Math.random()*2**32),previous)
 }

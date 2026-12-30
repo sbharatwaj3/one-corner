@@ -89,6 +89,7 @@ function makeButton(id) {
   const button=document.createElement('button')
   button.dataset.id=id
   if(id==='drive') {
+    button.addEventListener('contextmenu',event=>event.preventDefault())
     button.addEventListener('pointerdown',event=>{
       if(event.button!==0 || !event.isPrimary) return
       event.preventDefault()
@@ -97,8 +98,8 @@ function makeButton(id) {
       nav.input(event.pointerId,true,performance.now())
     })
     button.addEventListener('pointerup',event=>{
-      if(state.screen!=='race') return
-      if(state.sound) audio.start()
+      if(!['race','lesson'].includes(state.screen)) return
+      if(state.screen==='race' && state.sound) audio.start()
       nav.input(event.pointerId,false,performance.now())
     })
     button.addEventListener('pointercancel',()=>nav.blur(performance.now()))
@@ -170,7 +171,7 @@ window.addEventListener('keydown',event=>{
   } else if(key==='?') activate('help')
   else if(code==='Escape') activate('back')
   else if(code==='Pause') {
-    if(['race','countdown','paused'].includes(state.screen)) activate('back')
+    if(['race','lesson','countdown','paused'].includes(state.screen)) activate('back')
   } else {
     const id=focused() || buttons.find(b=>!b.disabled)?.dataset.id
     if(id==='drive') nav.input(code,true,performance.now())
@@ -180,6 +181,23 @@ window.addEventListener('keydown',event=>{
 window.addEventListener('keyup',event=>{
   keys.delete(event.code)
   nav.input(event.code,false,performance.now())
+})
+// A horizontal drag across the result map is the touch equivalent of
+// Escape. Buttons keep their normal tap behaviour.
+let swipe
+canvas.addEventListener('pointerdown',event=>{
+  if(event.isPrimary && state.screen==='result' && !state.daily) {
+    swipe={id:event.pointerId,x:event.clientX,y:event.clientY,run:state.run}
+    canvas.setPointerCapture(event.pointerId)
+  }
+})
+canvas.addEventListener('pointercancel',()=>{swipe=null})
+canvas.addEventListener('pointerup',event=>{
+  if(!swipe || swipe.id!==event.pointerId) return
+  const {x,y,run}=swipe
+  swipe=null
+  const dx=event.clientX-x
+  if(state.screen==='result' && run===state.run && dx>40 && dx>2*Math.abs(event.clientY-y)) activate('back')
 })
 function blur() {
   keys.clear()
