@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+set -eu
+
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' "One Corner requires Node.js 22 or later. Install Node.js and try again." >&2
+  exit 1
+fi
+
+SOURCE="$0"
+while [ -L "$SOURCE" ]; do
+  DIR="$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+
+BIN_DIR="$(CDPATH= cd -- "$(dirname -- "$SOURCE")" && pwd)"
+ENTRY="$BIN_DIR/../src/main.js"
+
+if command -v cygpath >/dev/null 2>&1; then
+  ENTRY="$(cygpath -w "$ENTRY")"
+fi
+
+exec node "$ENTRY" "$@"

@@ -54,12 +54,14 @@ export function findReference(track=course) {
 
 export function compare(run, reference) {
   const gap = run.time - reference.time
+  // Match medal cutoffs to the hundredth-second gap shown on the result card.
+  const displayedGap = Number(gap.toFixed(2))
   const medal = !cleanFinish(run) || !poweredExit(run) ? null :
-    gap <= 0.15 ? 'GOLD' : gap <= 0.35 ? 'SILVER' : gap <= 0.90 ? 'BRONZE' : null
-  return { gap, medal, tip: advice(run, reference) }
+    displayedGap <= 0.15 ? 'GOLD' : displayedGap <= 0.35 ? 'SILVER' : displayedGap <= 0.90 ? 'BRONZE' : null
+  return { gap, medal, tip: advice(run, reference, displayedGap) }
 }
 
-function advice(run, reference) {
+function advice(run, reference, displayedGap) {
   if (!run.inputs.length) return 'HOLD TO BRAKE AT NOW'
   if (run.inputs[0]===run.inputs[1]) return 'HOLD THE BRAKE LONGER'
   if (run.inputs.length === 1) return 'RELEASE TO START TURNING'
@@ -75,6 +77,6 @@ function advice(run, reference) {
   if (gas < -0.18) return cleanFinish(run) ? 'KEEP THAT EARLY GAS' : 'WAIT LONGER BEFORE GAS'
   if (gas > 0.18) return 'GET ON THE GAS SOONER'
   if (!cleanFinish(run)) return 'BRAKE A LITTLE EARLIER'
-  if (run.time-reference.time>0.15 && turn-brake>0.07) return 'BRAKE FOR LESS TIME'
+  if (displayedGap>0.15 && turn-brake>0.07) return 'BRAKE FOR LESS TIME'
   return 'ALL THREE CUES ON TIME'
 }

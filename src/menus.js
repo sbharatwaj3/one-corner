@@ -233,7 +233,7 @@ export function lessonPanel(p,ui,{run,regrip,early}) {
   let label='WAIT FOR THE CUE'
   if(early) label='TOO EARLY'
   else if(phase===3) label='FULL THROTTLE'
-  else if(pressed) label='BRAKING'
+  else if(pressed) label=ready?'RELEASE':'BRAKING'
   else if(ready) label='SPACE OR TOUCH HERE'
   const bg=early?gold:ready?mint:pressed?gold:tar
   plate(p,x-2,y-2,pw+4,ph+4,ink)
