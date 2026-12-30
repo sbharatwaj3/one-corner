@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { compare } from '../src/reference.js'
 import { dailyCorner } from '../src/daily.js'
 import { display } from '../src/ui.js'
@@ -179,4 +180,28 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
   assert.ok(viewShowsText(view, '+0.15 S'))
   assert.ok(announcement.startsWith('GOLD'), announcement)
   assert.doesNotMatch(announcement, /BRAKE FOR LESS TIME/)
+})
+
+test('.gitattributes preserves CRLF for Windows launchers and LF for POSIX launcher', async () => {
+  const root = new URL('..', import.meta.url)
+  const attrs = await readFile(new URL('.gitattributes', root), 'utf8')
+  const lines = attrs.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
+  const lastIndex = pattern => lines.reduce((idx, line, i) => pattern.test(line) ? i : idx, -1)
+
+  const defaultLf = lastIndex(/^\*\s+.*\beol=lf\b/)
+  const cmdCrlf = lastIndex(/^\*\.cmd\s+.*\btext\b.*\beol=crlf\b/)
+  const batCrlf = lastIndex(/^\*\.bat\s+.*\btext\b.*\beol=crlf\b/)
+  const shLf = lastIndex(/^bin\/onecorner\s+.*\btext\b.*\beol=lf\b/)
+
+  assert.ok(cmdCrlf > defaultLf, '*.cmd text eol=crlf must follow * text=auto eol=lf in .gitattributes')
+  assert.ok(batCrlf > defaultLf, '*.bat text eol=crlf must follow * text=auto eol=lf in .gitattributes')
+  assert.ok(shLf >= 0, 'bin/onecorner must pin text eol=lf in .gitattributes')
+
+  const cmd = await readFile(new URL('bin/onecorner.cmd', root), 'utf8')
+  assert.ok(cmd.includes('\r\n'), 'bin/onecorner.cmd must use CRLF line endings')
+  assert.equal(cmd.replace(/\r\n/g, '').includes('\n'), false, 'bin/onecorner.cmd must not contain bare LF')
+  assert.equal(cmd.replace(/\r\n/g, '').includes('\r'), false, 'bin/onecorner.cmd must not contain bare CR')
+
+  const sh = await readFile(new URL('bin/onecorner', root), 'utf8')
+  assert.equal(sh.includes('\r'), false, 'bin/onecorner must use LF line endings only')
 })
