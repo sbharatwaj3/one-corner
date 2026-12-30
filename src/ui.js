@@ -216,26 +216,45 @@ export function display(portrait) {
   const digits=surface(58,21)
   const {box,text,width:w}=p
   function draw(state) {
-    const {run,reference,reveal=revealDuration,reduced}=state
+    const {run,reference,reduced}=state
+    const reveal=reduced?revealDuration:state.reveal??revealDuration
     const screen=state.screen==='help'?state.under:state.screen
     const ui=buttonsFor(p)
     const track=reference?.track || course
     const car=run?.car || createCar(track)
-    const menu=['title','guide','stats','settings','loading','complete'].includes(screen)
-    if(!menu && view?.track!==track) {
-      view=layout(portrait,track)
+    const menu=['title','guide','stats','settings','reset','loading','complete'].includes(screen)
+    const fixed=!!(reduced && run && !car.result)
+    if(!menu && (view?.track!==track || view.fixed!==fixed)) {
+      view=layout(portrait,track,fixed)
+      view.fixed=fixed
       bg=scenery(view)
-      clean=scenery(view,false)
-      drive=driving(p,portrait,track)
+      if(!fixed) clean=scenery(view,false)
+      drive=null
     }
     const revealing=screen==='result' && reveal<revealDuration
     const crossing=revealing && reveal<155 && car.result.reason==='finish'
     if(menu) {
       menus(p,ui,screen,state,stamp)
     } else if(screen==='race' || crossing || (run && !car.result)) {
-      const cam=drive(run,reference,crossing?reveal:0,reduced)
+      let cam
+      if(fixed) {
+        p.data.set(bg.data)
+        path(p,view,reference.trace,mint,true)
+        drawCar(p,view,car)
+        const [x,y]=view.project(car.x,car.y)
+        cam={x,y}
+      } else {
+        drive??=driving(p,portrait,track)
+        cam=drive(run,reference,crossing?reveal:0)
+      }
       if(run.cues) lessonPanel(p,ui,state)
       else timing(p,portrait,car,reference,state.regrip)
+      if(fixed && (car.curb || car.dirt || car.slip>0.2)) {
+        const note=car.curb?'CURB':car.dirt?'OFF ROAD':'SLIDING'
+        const y=portrait?109:58
+        plate(p,4,y,note.length*6+11,15,ink)
+        text(note,10,y+4,gold)
+      }
       if(screen==='race') {
         if(car.tick<0.8*HZ) {
           const left=cam.x-12,top=cam.y-(portrait?35:track.direction<0?-16:23)
