@@ -5,25 +5,28 @@ import {scenery,path} from './scene.js'
 // A fixed-scale map lets the camera scroll in whole pixels. Rotate the
 // world in portrait, leaving the signs, trees and instrument panel upright.
 const scale = 1.75
-function atlas(portrait) {
-  const width = portrait ? 400 : 660
-  const height = portrait ? 660 : 400
+function atlas(portrait,track) {
+  const width = portrait ? 460 : 720
+  const height = portrait ? 720 : 460
+  const base=track.direction>0?320:140
   const project = (x,y) => portrait ?
-    [280-Math.round(y*scale),660-Math.round(x*scale)] :
-    [Math.round(x*scale),280-Math.round(y*scale)]
+    [base-Math.round(y*scale),720-Math.round(x*scale)] :
+    [Math.round(x*scale),base-Math.round(y*scale)]
   const world = (x,y) => portrait ?
-    [(660-y)/scale,(280-x)/scale] : [x/scale,(280-y)/scale]
-  return {width,height,project,world,portrait,scale}
+    [(720-y)/scale,(base-x)/scale] : [x/scale,(base-y)/scale]
+  return {width,height,project,world,portrait,scale,track}
 }
 
 export function camera(portrait,car,reduced=false) {
-  const {x,y,tick,curb} = car
+  const {x,y,tick,curb,track=course} = car
+  const right=track.direction<0
+  const base=right?140:320
   const shake = curb && !reduced ? [1,0,-1,0][Math.floor(tick/3)%4] : 0
   // Lead the car along each straight. Pan past the apex as it turns.
   const along = portrait ? 247 - (x-course.start)*0.48 : 35 + x*0.65
-  const across = portrait ? 124 - 0.83*y : 109 - 0.52*y
-  const left = Math.round(portrait ? 280-scale*y-across : scale*x-along)
-  const top = Math.round(portrait ? 660-scale*x-along : 280-scale*y-across)
+  const across = portrait ? (right?56:124) - 0.78*y : (right?51:109) - 0.52*y
+  const left = Math.round(portrait ? base-scale*y-across : scale*x-along)
+  const top = Math.round(portrait ? 720-scale*x-along : base-scale*y-across)
   return {
     left:left + (portrait ? shake : 0), top:top + (portrait ? 0 : shake),
     x: Math.round(portrait ? across : along) - (portrait ? shake : 0),
@@ -139,12 +142,12 @@ function vehicle(p,portrait,cam,car,reduced) {
       p.box(...point(-10-25*f,side),size,size,c)
     }
   }
-  for(const [i,j,c] of frame(angle+slip*0.13,car.load,inputs.length===1))
+  for(const [i,j,c] of frame(angle+slip*0.13*car.track.direction,car.load,inputs.length===1))
     p.pixel(cam.x+i,cam.y+j,c)
 }
 
-export function driving(p,portrait) {
-  const map=atlas(portrait)
+export function driving(p,portrait,track=course) {
+  const map=atlas(portrait,track)
   const bg=scenery(map)
   let line
   return function drive(run,reference,coast,reduced=false) {

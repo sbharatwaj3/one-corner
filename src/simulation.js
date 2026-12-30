@@ -1,28 +1,38 @@
 export const HZ = 120
 export const DT = 1 / HZ
-export const course = Object.freeze({
-  start: 32, bend: 181, radius: 64, halfWidth: 18, finish: 98
-})
-const { bend, radius, halfWidth, start, finish } = course
+// Work in a left-hand frame for distances. Mirror world Y and yaw for rights.
+export function makeCourse({name='PINE PASS', direction=1, degrees=90, radius=64, approach=149, exit=34}={}) {
+  const start=32, bend=start+approach
+  const angle=degrees*Math.PI/180
+  const cos=degrees===90?0:Math.cos(angle), sin=Math.sin(angle)
+  const arc=radius*angle
+  return Object.freeze({name,direction,degrees,radius,approach,exit,start,bend,angle,cos,sin,arc,
+    halfWidth:18, finishX:bend+radius*sin+exit*cos, finish:radius*(1-cos)+exit*sin})
+}
+export const course = makeCourse()
+const { halfWidth } = course
 export const tyreLimit = halfWidth - 4
 // Leave enough runoff outside the bend for understeer to play out.
 const outerLimit = 2.5 * halfWidth
-const arc = Math.PI * radius / 2
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 // World axes point right and up. Distance along the arc starts at turn-in.
-export function road(x, y) {
-  if (x <= bend) return { s: x - bend, offset: -y }
-  if (y >= radius) return { s: arc + y - radius, offset: x - bend - radius }
+export function road(x, y, track=course) {
+  const {bend,radius,arc,sin,cos,direction}=track
+  y*=direction
+  const dx=x-bend, dy=y-radius
+  const along=dx*cos+dy*sin
+  if (dx <= 0 && (along<=0 || -dx>along)) return { s: dx, offset: -y }
+  if (along>=0) return { s: arc+along, offset: dx*sin-dy*cos-radius }
   return {
     s: radius * Math.atan2(x - bend, radius - y),
     offset: Math.hypot(x - bend, radius - y) - radius
   }
 }
 
-export function createCar() {
+export function createCar(track=course) {
   return {
-    tick: 0, x: start, y: -5, heading: 0, speed: 32, load: 0,
+    track, tick: 0, x: track.start, y: -5*track.direction, heading: 0, speed: 32, load: 0,
     inputs: [], offTime: 0, peakWide: 0, peakInside: 0, result: null,
     slip: 0, curb: false, dirt: false
   }
@@ -36,15 +46,17 @@ export function act(car, action) {
 }
 
 function steering(car, s) {
+  const {bend,radius,arc,sin,cos,direction}=car.track
   // Pursue the inside of the bend, then open the line towards the exit.
   const ahead = 39
   const target = clamp(s + ahead, 26, arc)
   const angle = target / radius
   // A later turn-in leaves less room to cut toward the kerb.
   const entry = clamp((car.turnX - (bend - 39)) * 0.65, -9, 11)
-  const aimRadius = radius + 3 - (13 - entry) * Math.sin(2 * angle)
-  const dx = bend + aimRadius * Math.sin(angle) - car.x
-  const dy = radius - aimRadius * Math.cos(angle) + Math.max(0, s + ahead - arc) - car.y
+  const aimRadius = radius + 3 - (13 - entry) * Math.sin(Math.PI*target/arc)
+  const beyond=Math.max(0,s+ahead-arc)
+  const dx = bend + aimRadius * Math.sin(angle) + beyond*cos - car.x
+  const dy = direction*(radius - aimRadius * Math.cos(angle) + beyond*sin) - car.y
   const angleError = Math.atan2(dy, dx) - car.heading
   return 2 * Math.sin(angleError) / Math.max(10, Math.hypot(dx, dy))
 }
@@ -61,13 +73,15 @@ export function step(car) {
   const phase = car.inputs.length
   const braking = phase === 1
   const gas = phase === 3
-  const { s, offset } = road(car.x, car.y)
+  const {track}=car
+  const {arc,exit,sin,cos,direction}=track
+  const { s, offset } = road(car.x, car.y,track)
   // Once an outside tyre leaves the asphalt both drag and lateral grip change.
   const dirt = Math.abs(offset) > tyreLimit
   car.dirt = dirt
   // The outside barrier has a strip of grass before it. On the inside
   // the raised kerb starts right at the paint. Allow for tyre width.
-  car.curb = (s > -12 && s < 111 && offset <= -13.5 && offset >= -19) ||
+  car.curb = (s > -12 && s < arc+11 && offset <= -13.5 && offset >= -19) ||
     (offset >= 21.5 && offset <= 26)
   if (dirt) car.offTime += DT
   const accel = braking ? -7.5 : gas ? 6.5 : phase === 2 ? -0.52 : 0
@@ -87,14 +101,15 @@ export function step(car) {
     const yaw = clamp(requested, -maxTurn, maxTurn)
     car.heading += yaw * DT
   }
-  const prevY = car.y
+  const prevX=car.x, prevY = car.y
   car.x += Math.cos(car.heading) * car.speed * DT
   car.y += Math.sin(car.heading) * car.speed * DT
   car.tick++
   car.peakWide = Math.max(car.peakWide, offset)
   car.peakInside = Math.max(car.peakInside, -offset)
-  if (car.y >= finish && car.x > bend) {
-    const time = (car.tick - (car.y - finish) / (car.y - prevY)) * DT
+  const forward=(car.x-prevX)*cos+(car.y-prevY)*direction*sin
+  if (s>=arc && s+forward>=arc+exit && forward>0) {
+    const time = (car.tick - (s+forward-arc-exit)/forward) * DT
     end(car, Math.abs(offset) <= halfWidth ? 'finish' : 'wide', time)
   } else if (offset > outerLimit) end(car, 'wide')
   else if (offset < -halfWidth - 12) end(car, 'inside')
@@ -102,8 +117,8 @@ export function step(car) {
   else if (car.tick >= 15 * HZ) end(car, 'timeout')
 }
 
-export function replay(ticks, trace) {
-  const car = createCar()
+export function replay(ticks, trace, track=course) {
+  const car = createCar(track)
   while (!car.result) {
     while (ticks[car.inputs.length] === car.tick && car.inputs.length < 3)
       act(car, car.inputs.length === 1 ? 'up' : 'down')

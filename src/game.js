@@ -3,6 +3,7 @@ import { findReference } from './reference.js'
 import { display } from './ui.js'
 import { sound } from './sound.js'
 import { navigation, resultLine } from './navigation.js'
+import { dailyCorner } from './daily.js'
 
 const main=document.querySelector('main')
 const canvas=document.querySelector('canvas')
@@ -12,7 +13,27 @@ const fallback=document.querySelector('textarea')
 const status=document.querySelector('[role=status]')
 const palette=colors.map(hex=>parseInt('ff'+hex.slice(5)+hex.slice(3,5)+hex.slice(1,3),16))
 const audio=sound()
-const nav=navigation(findReference(),audio,paint)
+// Warm the preview off the main thread. Restricted browsers can still
+// run the same bounded search locally without worker support.
+let cachedDay, cachedLine
+function prepare(number) {
+  if(number===cachedDay) return cachedLine
+  cachedDay=number
+  let worker
+  try { worker=new Worker(new URL('./prepare.js',import.meta.url),{type:'module'}) }
+  catch { return cachedLine=dailyCorner(number) }
+  return cachedLine=new Promise(resolve=>{
+    function done(line) {
+      worker.terminate()
+      if(number===cachedDay) cachedLine=line
+      resolve(line)
+    }
+    worker.onmessage=event=>done(event.data)
+    worker.onerror=event=>{event.preventDefault(); done(dailyCorner(number))}
+    worker.postMessage(number)
+  })
+}
+const nav=navigation(findReference(),audio,paint,undefined,undefined,prepare)
 const {state}=nav
 let view, frame, pixels, buttons=[], previous, lastScreen
 const keys=new Set()
@@ -124,7 +145,7 @@ function paint(requested,resized=false) {
   if(status.textContent!==message) status.textContent=message
   fallback.hidden=!ui.field
   if(ui.field) place(fallback,ui.field)
-  if(changed || requested) {
+  if(replace || requested) {
     if(ui.field && !requested) {
       focus(fallback)
       fallback.select()
@@ -172,4 +193,5 @@ function animate(now) {
   requestAnimationFrame(animate)
 }
 resize()
+prepare(state.number)
 requestAnimationFrame(animate)

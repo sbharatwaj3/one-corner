@@ -1,6 +1,6 @@
 import { surface, white, tar, ink, mint, red, gold } from './pixels.js'
 import { layout, scenery, drawCar, path } from './scene.js'
-import { createCar, HZ } from './simulation.js'
+import { createCar, course, HZ } from './simulation.js'
 import { compare } from './reference.js'
 import { driving } from './driving.js'
 import { plate, menus, modal, buttonsFor, preview, tools } from './menus.js'
@@ -88,15 +88,36 @@ function timing(p,tall,car,reference,regrip=false) {
   box(right-2,bar-2,2,8,white)
 }
 
-function legend(p,tall) {
+function legend(p,tall,right) {
   const y=tall?235:p.height-24
   if(!tall) p.box(0,y,p.width,p.height-y,ink)
-  const x=tall?8:66, top=y+9
+  const x=tall?(right?88:8):66, top=y+9
   p.box(x,top+2,18,2,gold)
   p.text(tall?'YOU':'YOUR LINE',x+24,top)
-  const right=tall?8:174, row=tall?top+12:top
-  for(let i=0;i<3;i++) p.box(right+i*7,row+2,4,2,mint)
-  p.text(tall?'PERFECT':'PERFECT LINE',right+24,row)
+  const target=tall?x:174, row=tall?top+12:top
+  for(let i=0;i<3;i++) p.box(target+i*7,row+2,4,2,mint)
+  p.text(tall?'PERFECT':'PERFECT LINE',target+24,row)
+}
+
+function lastTry(p,tall,state,ui) {
+  const {best,ready,until,temporary}=state
+  const top=tall?246:154
+  p.box(0,top,p.width,p.height-top,ink)
+  const x=tall?8:11
+  const line=best?best.time.toFixed(2)+' S / '+Math.round(best.speed)+' KM/H':'NO FINISH'
+  p.text('BEST',x,top+5,gold)
+  p.text(line,x+32,top+5)
+  p.text(ready?'NEW CORNER READY':'NEXT IN '+until,x,top+15,mint)
+  const left=tall?8:202,row=top+(tall?29:10)
+  p.box(left,row+2,11,2,gold)
+  p.text('YOU',left+16,row)
+  p.box(left+43,row+2,5,2,mint)
+  p.box(left+50,row+2,4,2,mint)
+  p.text('PERFECT',left+60,row)
+  const medal=best?.medal
+  if(medal) p.text(medal,tall?124:156,top+(tall?15:5),white)
+  ui.announcement+=' Best. '+line+' '+(medal||'')+'. '+(ready?'New corner ready.':'Next corner at local midnight.')
+  if(temporary) p.text('NO SAVES',tall?124:146,top+(tall?29:15),red)
 }
 
 export const impact = 1000
@@ -156,8 +177,10 @@ function results(p,tall,run,reference,reveal,digits) {
   const done=r.reason==='finish'
   const reasons={wide:'RAN WIDE',inside:'CUT INSIDE',stopped:'STOPPED',timeout:'TIME UP'}
   const heading=medal || reasons[r.reason] || (r.offTime?'OFF ROAD':r.inputs.length<3?'NO GAS':'NO MEDAL')
-  const x=tall?8:10,y=tall?115:8
-  if(tall) plate(p,2,y-8,99,166,ink)
+  const right=reference.track.direction<0
+  const x=tall?(right?88:8):10,y=tall?108:(right?60:8)
+  if(tall) plate(p,x-6,y-8,97,166,ink)
+  else if(right) plate(p,0,y-6,195,100,ink)
   else banner(p,216,100)
   speedDigits(p,digits,x,y,r.speed,reveal,done)
   const badgeX=tall?x+11:x+108, badgeY=y+(tall?39:10)
@@ -184,28 +207,33 @@ function results(p,tall,run,reference,reveal,digits) {
 }
 
 export function display(portrait) {
-  const view=layout(portrait)
-  const p=surface(view.width,view.height)
-  const bg=scenery(view)
-  const clean=scenery(view,false)
-  const drive=driving(p,portrait)
+  const p=surface(portrait?180:320,portrait?320:180)
+  let view,bg,clean,drive
   const digits=surface(58,21)
   const {box,text,width:w}=p
   function draw(state) {
     const {run,reference,reveal=revealDuration,reduced}=state
     const screen=state.screen==='help'?state.under:state.screen
     const ui=buttonsFor(p)
-    const car=run?.car || createCar()
+    const track=reference?.track || course
+    const car=run?.car || createCar(track)
+    const menu=['title','guide','stats','settings','loading','complete'].includes(screen)
+    if(!menu && view?.track!==track) {
+      view=layout(portrait,track)
+      bg=scenery(view)
+      clean=scenery(view,false)
+      drive=driving(p,portrait,track)
+    }
     const revealing=screen==='result' && reveal<revealDuration
     const crossing=revealing && reveal<155 && car.result.reason==='finish'
-    if(['title','guide','stats','settings'].includes(screen)) {
+    if(menu) {
       menus(p,ui,screen,state,stamp)
     } else if(screen==='race' || crossing || (run && !car.result)) {
       const cam=drive(run,reference,crossing?reveal:0,reduced)
       timing(p,portrait,car,reference,state.regrip)
       if(screen==='race') {
         if(car.tick<0.8*HZ) {
-          const left=cam.x-12,top=cam.y-(portrait?35:23)
+          const left=cam.x-12,top=cam.y-(portrait?35:track.direction<0?-16:23)
           plate(p,left,top,24,13,ink)
           text('GO!',left+4,top+3,mint)
         }
@@ -222,7 +250,8 @@ export function display(portrait) {
           box(lead[0]-1,lead[1]-1,3,3,white)
         }
         ui.announcement=results(p,portrait,run,reference,reveal,digits).announcement
-        legend(p,portrait)
+        if(state.daily && state.used===3) lastTry(p,portrait,state,ui)
+        else legend(p,portrait,track.direction<0)
       } else {
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
@@ -235,7 +264,7 @@ export function display(portrait) {
       if(revealing) ui.add('skip',[0,0,w,p.height],'SHOW RESULT')
       else {
         const left=state.daily?(3-state.used)+' LEFT':'UNLIMITED'
-        const y=portrait?292:73,x=portrait?4:10
+        const y=portrait?292:(track.direction<0?125:73),x=portrait?4:10
         const bw=portrait?72:84
         const spent=state.daily && state.used>=3
         if(portrait) box(0,288,180,32,ink)
@@ -243,6 +272,14 @@ export function display(portrait) {
         ui.button('menu',[x+bw+4,y,40,23],'MENU',spent)
         ui.button('share',[x+bw+48,y,portrait?52:46,23],state.copied?'COPIED':'SHARE')
         ui.announcement+=' '+left+'.'
+        if(state.daily && state.temporary) {
+          if(!spent) {
+            const left=portrait?(track.direction<0?97:8):4
+            plate(p,left,portrait?267:159,60,16,ink)
+            text('NO SAVES',left+6,portrait?271:164,red)
+          }
+          ui.announcement+=' Storage unavailable. Progress lasts until reload.'
+        }
         if(state.copied) {
           ui.controls.at(-1).label='SHARE / COPIED'
           ui.announcement+=' Copied to clipboard.'

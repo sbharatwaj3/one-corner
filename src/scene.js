@@ -1,21 +1,29 @@
 import { course, road } from './simulation.js'
 import { surface, ink, tar, white, mint, gold, red, pine, grass } from './pixels.js'
 
-export function layout(portrait) {
+export function layout(portrait,track=course) {
   const width = portrait ? 180 : 320, height = portrait ? 320 : 180
+  const right=track.direction<0
+  const scale=track===course?1:Math.min(0.97, (portrait?116:99)/track.finish,215/(track.finishX-track.start))
+  // Leave room for the far flag below Help on portrait right-handers.
+  const end=portrait && right?241:256
+  const start=track===course?32:Math.min(75,end-Math.round((track.finishX-track.start)*scale))
+  const base=track===course?(portrait?125:122):portrait?(right?33:147):(right?27:129)
   function project(x, y) {
-    return portrait ? [125 - Math.round(y), 305 - Math.round(x)] : [Math.round(x), 122 - Math.round(y)]
+    const along=start+Math.round((x-track.start)*scale)
+    const across=base-Math.round(y*scale)
+    return portrait ? [across, 305-along] : [along,across]
   }
   function world(x, y) {
-    return portrait ? [305 - y, 125 - x] : [x, 122 - y]
+    return [track.start+((portrait?305-y:x)-start)/scale,(base-(portrait?x:y))/scale]
   }
-  return { width, height, portrait, project, world }
+  return { width, height, portrait, project, world, scale, track }
 }
 
 function forest(p, view, random) {
   const {pixel,box,line} = p
   // Measure clearance in screen pixels beyond the striped barriers.
-  const distance = (x,y) => (Math.abs(road(...view.world(x,y)).offset)-30)*(view.scale || 1)
+  const distance = (x,y) => (Math.abs(road(...view.world(x,y),view.track).offset)-30)*view.scale
   function tree(x,y,r) {
     for(let i=-3;i<=3;i++) box(x-r+Math.abs(i)+3,y+i,2*r+3-2*Math.abs(i),1,pine)
     box(x-1,y-8,4,9,ink)
@@ -62,19 +70,20 @@ function forest(p, view, random) {
 }
 
 function track(p,view,random) {
+  const {arc,exit}=view.track
   for(let y=0;y<p.height;y++) for(let x=0;x<p.width;x++) {
     const [wx,wy]=view.world(x,y)
-    const {s,offset}=road(wx,wy)
+    const {s,offset}=road(wx,wy,view.track)
     const d = Math.abs(offset)
-    const bend = s > -12 && s < 111
+    const bend = s > -12 && s < arc+11
     const curb = bend && offset < 0
     const stripe = Math.floor((s+12)/(curb ? 9 : 7))%2 === 0
     let c = grass
     if (d < 18) {
       c = tar
       if(random(540)===0) c=ink
-      if(wx>course.bend && wy>=course.finish && wy<course.finish+6)
-        c = (Math.floor(wx/3)+Math.floor(wy/3))%2 ? ink : white
+      if(s>=arc+exit && s<arc+exit+6)
+        c = (Math.floor(offset/3)+Math.floor((s-arc-exit)/3))%2 ? ink : white
     } else if (d < 19) c = white
     else if (curb && d < 23) c = stripe ? red : white
     else if (d < (curb ? 24 : 20)) c = ink
@@ -87,10 +96,11 @@ function track(p,view,random) {
 }
 
 function signs(p,view,boards) {
-  const {project,portrait}=view
+  const {project,portrait,track:t}=view
+  const {bend,radius,direction:dir,sin,cos}=t
   const {box,pixel,text}=p
   for (const n of boards ? [100,60,30] : []) {
-    const [x,y]=project(course.bend-n,view.scale?26:30)
+    const [x,y]=project(bend-n,dir*(view.scale>1?26:30))
     const w = n===100 ? 11 : 8
     box(x-1,y+5,3,5,ink)
     box(x-w,y-6,2*w+1,13,ink)
@@ -99,28 +109,32 @@ function signs(p,view,boards) {
   }
   // A pair of flags straddles the finish stripe.
   for (const side of [-1,1]) {
-    const [x,y]=project(course.bend+course.radius+side*21,course.finish+3)
-    const dir = portrait ? -1 : side
-    const top=portrait && side<0 ? y+1 : y-14
+    const [x,y]=project(t.finishX+side*21*sin+3*cos,dir*(t.finish-side*21*cos+3*sin))
+    const fly = portrait ? -dir : side
+    const top=(portrait?side<0:dir<0) ? y+1 : y-14
     box(x-1,Math.min(y,top),2,16,ink)
     for(let i=0;i<14;i++) {
-      const left=x+i*dir, row=top+(i>6?1:0)
+      const left=x+i*fly, row=top+(i>6?1:0)
       box(left,row,1,11,ink)
       for(let j=0;j<9;j++) if(i>0 && i<13 && (Math.floor((i-1)/3)+Math.floor(j/3))%2===0)
         pixel(left,row+1+j,white)
     }
   }
-  for (const a of [0.55,0.85,1.15]) {
-    const [x,y] = project(course.bend+100*Math.sin(a),course.radius-100*Math.cos(a))
+  for (const f of [0.35,0.54,0.73]) {
+    const a=t.angle*f
+    const [x,y] = project(bend+(radius+36)*Math.sin(a),dir*(radius-(radius+36)*Math.cos(a)))
     box(x-1,y+4,3,4,ink)
     box(x-8,y-6,17,13,ink)
     box(x-7,y+6,15,1,tar)
     for (let i=-4;i<=4;i++) {
       const dx=Math.abs(i)
-      for (const shift of [-5,1]) box(x+shift+dx,y+i,3,1,gold)
+      for (const shift of [-5,1]) {
+        box(x+shift+(dir>0?dx:4-dx),y+i,3,1,gold)
+      }
     }
   }
-  const [ax,ay]=project(204,40)
+  const a=t.angle/2
+  const [ax,ay]=project(bend+(radius-31)*Math.sin(a),dir*(radius-(radius-31)*Math.cos(a)))
   for(let i=-5;i<=5;i++) {
     const w=5-Math.abs(i)
     box(ax-w,ay+i,2*w+1,1,ink)
@@ -130,6 +144,7 @@ function signs(p,view,boards) {
 }
 
 export function scenery(view,boards=true) {
+  const {start,direction}=view.track
   const p = surface(view.width,view.height)
   let seed = 8401
   const random = n => {
@@ -141,12 +156,12 @@ export function scenery(view,boards=true) {
   signs(p,view,boards)
   // White grid brackets surround the rolling start.
   for(const side of [-1,1]) {
-    const [a,b]=view.project(course.start-14, -5+9*side)
-    p.line(a,b,...view.project(course.start-7,-5+9*side),white)
-    p.line(a,b,...view.project(course.start-14,-5+5*side),white)
-    const [c,d]=view.project(course.start+14,-5+9*side)
-    p.line(c,d,...view.project(course.start+7,-5+9*side),white)
-    p.line(c,d,...view.project(course.start+14,-5+5*side),white)
+    const y=-5*direction
+    for(const end of [-1,1]) {
+      const [a,b]=view.project(start+end*14,y+9*side)
+      p.line(a,b,...view.project(start+end*7,y+9*side),white)
+      p.line(a,b,...view.project(start+end*14,y+5*side),white)
+    }
   }
   return p
 }
