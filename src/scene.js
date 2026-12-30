@@ -1,14 +1,18 @@
 import { course, road } from './simulation.js'
 import { surface, ink, tar, white, mint, gold, red, pine, grass } from './pixels.js'
 
-export function layout(portrait,track=course) {
+export function layout(portrait,track=course,fixed=false) {
   const width = portrait ? 180 : 320, height = portrait ? 320 : 180
   const right=track.direction<0
-  const scale=track===course?1:Math.min(0.97, (portrait?116:99)/track.finish,215/(track.finishX-track.start))
+  // Leave room for the race HUD above and below a stationary course.
+  const scale=fixed?Math.min((portrait?100:76)/track.finish,(portrait?154:210)/(track.finishX-track.start)):
+    track===course?1:Math.min(0.97, (portrait?116:99)/track.finish,215/(track.finishX-track.start))
   // Leave room for the far flag below Help on portrait right-handers.
   const end=portrait && right?241:256
-  const start=track===course?32:Math.min(75,end-Math.round((track.finishX-track.start)*scale))
-  const base=track===course?(portrait?125:122):portrait?(right?33:147):(right?27:129)
+  const start=fixed?(portrait?58:Math.round(150-(track.finishX-track.start)*scale/2)):
+    track===course?32:Math.min(75,end-Math.round((track.finishX-track.start)*scale))
+  const base=fixed?(portrait?(right?40:140):(right?53:129)):
+    track===course?(portrait?125:122):portrait?(right?33:147):(right?27:129)
   function project(x, y) {
     const along=start+Math.round((x-track.start)*scale)
     const across=base-Math.round(y*scale)

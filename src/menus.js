@@ -1,6 +1,7 @@
 import {ink,tar,white,mint,gold,red,pine} from './pixels.js'
 import {drawCar} from './scene.js'
 import {vista} from './vista.js'
+import {calendarDate} from './daily.js'
 
 export function plate(p,x,y,w,h,c) {
   p.box(x+2,y,w-4,h,c)
@@ -82,6 +83,17 @@ function title(p,ui,state) {
     ui.add(id,[x,top,width,h],label)
   })
   ui.announcement='One Corner. Today’s corner #'+state.number+'. Choose a mode or How to Play.'
+  if(state.temporary || state.damaged) {
+    const left=tall?6:206
+    plate(p,left,7,81,16,ink)
+    center(p,state.temporary?'NO SAVES':'SAVE ERROR',left+41,12,red)
+    ui.announcement+=storageWarning(state)
+  }
+}
+
+function storageWarning(state) {
+  if(state.temporary) return ' Storage unavailable. Progress and settings cannot be saved after reload.'
+  return state.damaged?' Damaged saves were ignored.':''
 }
 
 export function preview(p,ui,{daily,number,used,reference,temporary}) {
@@ -290,12 +302,152 @@ function guide(p,ui) {
   ui.announcement=steps.flat().join(' ')+'. Time gap to perfect. '+medals.join(', ')+'. No medal if slower, off road, or under half a second on gas.'
 }
 
+function statsScreen(p,ui,state,stamp) {
+  const {text,box}=p
+  const tall=p.width===180
+  const {number,selected=number,stats}=state
+  const s=state.records || {days:new Map(),streak:0,finishes:0,best:0,GOLD:0,SILVER:0,BRONZE:0}
+  text('DAILY STATS',10,11,white,2,true)
+  const speed=s.finishes?Math.round(s.best):'--'
+  const days=s.streak===1?'DAY':'DAYS'
+  const metrics=[['STREAK',s.streak,days,gold],['BEST EXIT',speed,'KM/H',mint]]
+  metrics.forEach(([label,value,unit,color],i)=>{
+    const x=tall?10+i*82:10,y=tall?38:35+i*34
+    text(label,x,y)
+    const size=String(value).length>4?1:2
+    text(value,x,y+11,color,size,true)
+    text(unit,x+String(value).length*6*size+5,y+18,color)
+    if(!tall) {
+      // Racing stripes lead into the two personal bests.
+      for(let j=0;j<3;j++) for(let k=0;k<14;k++)
+        box(127-j*7-Math.floor(k/3),y+11+k,4,1,j===0?color:tar)
+    }
+  })
+  const medals=['GOLD','SILVER','BRONZE']
+  box(10,tall?72:99,tall?160:124,1,tar)
+  medals.forEach((medal,i)=>{
+    const x=tall?36+i*54:29+i*43,y=tall?89:115
+    stamp(p,x,y,medal,400)
+    center(p,medal,x,y+17)
+    center(p,String(s[medal]),x,y+28,gold)
+  })
+
+  const left=tall?10:150,top=tall?135:14
+  const dates=Array.from({length:21},(_,i)=>calendarDate(number-20+i))
+  text(dates[0].label+' - '+dates.at(-1).label,left+(tall?0:22),top,gold)
+  const row=top+(tall?15:21)
+  dates.forEach(({number:day,day:digit,weekday},i)=>{
+    const x=left+i%7*23,y=row+12+Math.floor(i/7)*17
+    if(i<7) center(p,weekday,x+10,row)
+    const done=s.days.get(day)?.best
+    const today=day===number
+    const bg=done?mint:today?ink:tar
+    plate(p,x,y,20,14,today?gold:day===selected?white:bg)
+    if(today || day===selected) plate(p,x+2,y+2,16,10,bg)
+    center(p,String(digit),x+10,y+4,done?ink:today?gold:white)
+  })
+  for(const [offset,c,label] of [[0,mint,'DONE'],[47,tar,'MISSED'],[112,gold,'TODAY']]) {
+    box(left+offset,row+67,8,8,c)
+    if(c===gold) box(left+offset+2,row+69,4,4,ink)
+    text(label,left+offset+12,row+68)
+  }
+  const item=s.days.get(selected)
+  const date=calendarDate(selected).label
+  const result=item?.best?item.best.medal || 'NO MEDAL':item?'NO FINISH':selected===number?'NO RUN YET':'MISSED'
+  const detail=item?.best?'BEST '+Math.round(item.speed)+' KM/H':''
+  const bar=row+83
+  center(p,detail?date+' / '+result:date,left+79,bar+2,white)
+  center(p,detail || result,left+79,bar+14,detail?mint:gold)
+
+  let note=s.finishes?s.finishes+(s.finishes===1?' DAILY FINISH':' DAILY FINISHES'):'FINISH A DAILY CORNER'
+  if(state.damaged) note='DAMAGED SAVES IGNORED'
+  if(state.temporary) note='NO SAVES AFTER RELOAD'
+  text(note,10,tall?267:160,state.temporary || state.damaged?red:gold)
+  ui.button('back',tall?[10,282,160,26]:[150,151,158,22],'BACK',true)
+  for(const side of [-1,1]) {
+    const x=left+(side===1?134:0)
+    const disabled=selected===(side===1?number:number-20)
+    plate(p,x,bar,24,23,disabled?pine:tar)
+    for(let j=-4;j<=4;j++) box(x+11+side*(2-Math.abs(j)),bar+11+j,2,1,white)
+    ui.add(side===1?'nextDay':'previousDay',[x,bar,24,23],side===1?'Next day':'Previous day',disabled)
+  }
+  ui.announcement='Daily stats. Streak '+s.streak+' '+days+'. Best exit '+speed+' km/h. '+
+    medals.map(m=>s[m]+' '+m).join(', ')+'. '+note+'. '+date+'. '+result+
+    (detail?'. '+detail:'')+'. '+
+    (stats.runs?'This session across both modes. '+stats.finishes+' finishes in '+stats.runs+' runs.':'')+
+    storageWarning(state)
+}
+
+function settingsScreen(p,ui,state) {
+  const tall=p.width===180
+  const {text,box,width:w}=p
+  const caption=state.resetNotice || (state.temporary?'NO SAVES AFTER RELOAD':
+    state.damaged?'DAMAGED SAVES IGNORED':'SAVED ON THIS DEVICE')
+  text(caption,tall?10:145,tall?36:15,state.temporary || state.damaged?red:gold)
+  const labels=['SOUND','REDUCED MOTION']
+  const notes=['ENGINE AND RACE EFFECTS','FIXED VIEW / NO REVEAL']
+  for(const [i,on] of [state.sound,state.reduced].entries()) {
+    const y=tall?56+i*67:37+i*39
+    const h=tall?31:28
+    const width=tall?160:152
+    const cy=y+Math.floor(h/2)
+    plate(p,10,y,width,h,tar)
+    if(i===0) {
+      box(17,cy-3,4,7,white)
+      for(let k=0;k<5;k++) box(20+k,cy-2-k,1,5+2*k,white)
+      for(let k=-3;k<=3;k++) p.pixel(29-Math.floor(Math.abs(k)/2),cy+k,white)
+    } else {
+      for(let k=-4;k<=4;k++) for(const dx of [0,6])
+        box(21+dx-Math.abs(k),cy+k,3,1,white)
+    }
+    text(labels[i],35,cy-3)
+    plate(p,width-29,cy-8,34,16,on?mint:ink)
+    center(p,on?'ON':'OFF',width-12,cy-3,on?ink:white)
+    ui.add(i?'motion':'sound',[10,y,width,h],labels[i],false,on)
+    text(notes[i],tall?11:173,tall?y+h+8:cy-3)
+  }
+  const y=tall?190:115
+  box(10,y,w-20,1,tar)
+  const reset=tall?[10,220,160,26]:[10,137,144,26]
+  plate(p,...reset,tar)
+  box(10,reset[1]+3,3,20,red)
+  center(p,'RESET DATA',10+reset[2]/2,reset[1]+10,white)
+  ui.add('reset',reset,'RESET DATA')
+  if(tall) text('CONFIRM BEFORE ERASING',11,255)
+  ui.button('back',tall?[10,282,160,26]:[166,137,144,26],'BACK',true)
+  ui.announcement='Settings. Sound '+(state.sound?'on':'off')+'. Reduced motion '+
+    (state.reduced?'on':'off')+'. '+caption+'. Reset data requires confirmation.'+storageWarning(state)
+}
+
+function resetScreen(p,ui,state) {
+  const tall=p.width===180
+  const {text}=p
+  vista(p)
+  const x=tall?12:10,y=tall?127:11
+  text('RESET DATA?',x,y,white,2,true)
+  const lines=['ERASE DAILY TRIES,','STREAK, MEDALS, SPEEDS','AND LESSON PROGRESS.','RESTORE SETTINGS.']
+  lines.forEach((line,i)=>text(line,x,y+25+i*12))
+  const warning='THIS CANNOT BE UNDONE.'
+  text(warning,x,y+78,red)
+  const width=tall?156:136
+  const top=y+(tall?105:96)
+  // A second tap on the original Reset button must land on Cancel.
+  const eraseY=tall?top+31:top
+  ui.button('cancel',[x,tall?top:top+31,width,25],'CANCEL',true)
+  plate(p,x,eraseY,width,25,red)
+  center(p,'ERASE DATA',x+width/2,eraseY+9,ink)
+  ui.add('confirmReset',[x,eraseY,width,25],'ERASE DATA')
+  ui.announcement='Reset data? '+lines.join(' ')+' '+warning+' Cancel keeps all data.'+storageWarning(state)
+}
+
 export function menus(p,ui,screen,state,stamp) {
   if(screen==='title') return title(p,ui,state)
   if(screen==='complete' || screen==='loading') return dailyStatus(p,ui,screen,state,stamp)
   const tall=p.width===180
-  const {text,width:w}=p
+  const {text}=p
   p.data.fill(ink)
+  if(screen==='reset') return resetScreen(p,ui,state)
+  if(screen==='stats') return statsScreen(p,ui,state,stamp)
   text(entries.find(([id])=>id===screen)[1],10,11,white,2,true)
   if(screen==='guide') {
     guide(p,ui)
@@ -303,42 +455,7 @@ export function menus(p,ui,screen,state,stamp) {
     ui.button('back',tall?[114,282,56,26]:[259,151,49,23],'BACK')
     return
   }
-  else {
-    const y=tall?49:38
-    const x=tall?10:36
-    text('THIS SESSION',x,y,gold)
-    if(screen==='stats') {
-      const s=state.stats
-      const speed=s.best?Math.round(s.best)+' KM/H':'--'
-      text('BEST EXIT',x,y+17)
-      text(speed,x,y+30,mint,2,true)
-      text(s.finishes+' FINISHES / '+s.runs+' RUNS',x,y+55)
-      const medals=['GOLD','SILVER','BRONZE']
-      medals.forEach((medal,i)=>{
-        const left=tall?x+11:x+157,top=y+(tall?94:4)+i*(tall?36:31)
-        stamp(p,left,top,medal,400)
-        text(medal,left+19,top-3)
-        text(s[medal],left+67,top-3,gold)
-      })
-      ui.announcement='This session. '+s.finishes+' finishes in '+s.runs+' runs. Best exit '+speed+'. '+medals.map(m=>s[m]+' '+m).join(', ')
-    } else {
-      const labels=['SOUND','REDUCED MOTION']
-      const values=[state.sound,state.reduced]
-      for(let i=0;i<2;i++) {
-        const top=y+16+i*(tall?72:42)
-        const width=w-2*x
-        const on=values[i]
-        plate(p,x,top,width,24,tar)
-        text(labels[i],x+8,top+9)
-        plate(p,x+width-44,top+4,39,16,on?mint:ink)
-        center(p,on?'ON':'OFF',x+width-24,top+9,on?ink:white)
-        ui.add(i?'motion':'sound',[x,top,width,24],labels[i],false,on)
-        text(i?'LESS SHAKE AND FLASH':'ENGINE AND TYRES',x+7,top+29)
-      }
-      ui.announcement='Session settings. Sound '+(state.sound?'on':'off')+'. Reduced motion '+(state.reduced?'on':'off')
-    }
-  }
-  ui.button('back',tall?[10,282,160,26]:[228,145,80,23],'BACK',true)
+  settingsScreen(p,ui,state)
 }
 
 const cards={
@@ -349,8 +466,9 @@ const cards={
   guide:['TIMING','ACT ON EACH NOW CUE.','THE CAR STEERS FOR YOU.','BRAKE TOO LATE AND YOU','WILL RUN WIDE.'],
   lesson:['LESSON','THE CAR WAITS AT NOW.','USE SPACE OR THE PAD','AT THE BOTTOM. TAKE','YOUR TIME.'],
   lessonDone:['PRACTICE','NOW TRY AT FULL SPEED.','RETRY THE SAME BEND OR','GO BACK TO THE MAP FOR','A NEW CORNER.'],
-  stats:['STATS','RUNS INCLUDE MISSES.','BEST EXIT COUNTS ONLY','FINISHES. BOTH MODES','COUNT THIS SESSION.'],
-  settings:['SETTINGS','MUTE ALL RACE SOUNDS','OR CUT SHAKE, STREAKS','AND THE MEDAL FLASH.','RELOAD TO RESET.'],
+  stats:['STREAK','FINISH ONE DAILY PER','LOCAL DAY. MISS A FULL','DAY AND IT RESETS.','BEST MEDAL EACH DAY.'],
+  settings:['SETTINGS','SOUND OFF MUTES AUDIO.','REDUCED MOTION FIXES','THE CAMERA AND SKIPS','THE RESULT ANIMATION.'],
+  reset:['RESET DATA','CANCEL KEEPS ALL DATA.','ERASE DELETES YOUR','RECORDS HERE. YOU','CANNOT UNDO THIS.'],
   countdown:['GET READY','WAIT FOR GO. THEN HOLD','AT THE FIRST NOW CUE.','RESUMING NEVER COSTS','AN EXTRA TRY.'],
   race:['DRIVING','HOLD TO BRAKE. RELEASE','TO TURN. TAP FOR GAS.','WATCH THE TIMER. ESC','OR PAUSE STOPS PLAY.'],
   paused:['PAUSED','RESUME COUNTS DOWN.','RESTART BEGINS A NEW','RUN. DAILY TRIES ARE','SPENT AT GO.'],

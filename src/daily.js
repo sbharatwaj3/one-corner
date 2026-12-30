@@ -3,6 +3,19 @@ import { findReference, compare } from './reference.js'
 
 export const generation=1
 
+// Convert local calendar fields to consecutive day numbers, even across DST.
+const epoch=Date.UTC(2026,0,1)
+export function cornerNumber(date) {
+  return 1+(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-epoch)/86400000
+}
+
+export function calendarDate(number) {
+  const date=new Date(epoch+(number-1)*86400000)
+  const month='JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ')[date.getUTCMonth()]
+  const day=date.getUTCDate()
+  return {number,day,label:month+' '+day,weekday:'SMTWTFS'[date.getUTCDay()]}
+}
+
 function sequence(number) {
   let seed=number+Math.imul(generation,0x9e3779b9)
   return n=>{

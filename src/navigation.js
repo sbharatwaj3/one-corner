@@ -1,13 +1,11 @@
 import { Run, Lesson } from './run.js'
 import { compare } from './reference.js'
 import { impact, revealDuration } from './ui.js'
-import { dailyCorner, practiceCorner } from './daily.js'
+import { dailyCorner, practiceCorner, cornerNumber } from './daily.js'
 import { dailyBook, bestFinish } from './records.js'
 
-// Count civil dates, including days that are not 24 hours long.
-export function cornerNumber(date) {
-  return 1 + (Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()) - Date.UTC(2026,0,1))/86400000
-}
+export {cornerNumber}
+const session=()=>({runs:0, finishes:0, best:0, GOLD:0, SILVER:0, BRONZE:0})
 
 export function resultLine(state) {
   const r=state.run.car.result
@@ -21,16 +19,25 @@ export function resultLine(state) {
 export function navigation(reference,audio,notify,today=()=>new Date(),book=dailyBook(),prepare=dailyCorner) {
   const state={
     screen:'title', reference, run:null, number:cornerNumber(today()), used:0,
-    daily:false, stats:{runs:0, finishes:0, best:0, GOLD:0, SILVER:0, BRONZE:0},
-    sound:true, reduced:false, reveal:revealDuration, learned:book.lessonComplete()
+    daily:false, stats:session(), ...book.settings(),
+    reveal:revealDuration, learned:book.lessonComplete()
   }
   let goAt, stoppedAt, crossedAt, held, returnFocus, countdownFocus, blurred, remaining
+  function storageStatus() {
+    state.temporary=book.temporary
+    state.damaged=book.damaged
+  }
   function updateRecord(slots=book.read(state.number)) {
     state.used=slots.length
     state.best=bestFinish(slots)
-    state.temporary=book.temporary
+    storageStatus()
   }
   updateRecord()
+  function loadStats() {
+    state.records=book.history(state.number)
+    state.selected=state.number
+    storageStatus()
+  }
   function clock() {
     const date=today()
     const next=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1)
@@ -202,6 +209,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         if(state.used>=3) return completed()
         menu('daily'); break
       case 'lessonDone': practice(); break
+      case 'reset': show('settings','reset'); break
       case 'complete':
       case 'loading':
       case 'preview': menu(state.daily?'daily':'practice'); break
@@ -220,15 +228,48 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'skipLesson':
       case 'free':
       case 'new': practice(); break
-      case 'guide':
       case 'stats':
-      case 'settings': show(id); break
+        refreshDate()
+        loadStats()
+        show(id)
+        break
+      case 'guide':
+      case 'settings':
+        state.resetNotice=''
+        show(id)
+        break
+      case 'previousDay':
+      case 'nextDay': {
+        const day=state.selected+(id==='previousDay'?-1:1)
+        if(day>state.number || day<state.number-20) return
+        state.selected=day
+        notify(day===state.number?'previousDay':day===state.number-20?'nextDay':id)
+        break
+      }
       case 'sound':
-        state.sound=!state.sound
+      case 'motion':
+        if(id==='sound') state.sound=!state.sound
+        else state.reduced=!state.reduced
         if(!state.sound) audio.pause()
+        state.resetNotice=''
+        book.saveSettings(state)
+        storageStatus()
         notify()
         break
-      case 'motion': state.reduced=!state.reduced; notify(); break
+      case 'reset': show('reset','cancel'); break
+      case 'cancel': back(now); break
+      case 'confirmReset':
+        if(state.screen!=='reset') return
+        audio.pause()
+        state.resetNotice=book.reset()?'DATA RESET':'SESSION RESET ONLY'
+        Object.assign(state,book.settings(),{
+          number:cornerNumber(today()),learned:false,stats:session(),records:undefined,
+          attempt:0,daily:false,reference,run:null
+        })
+        lastPractice=reference.track
+        updateRecord()
+        show('settings','back')
+        break
       case 'restart': return state.run instanceof Lesson?lesson(now):countdown(now)
       case 'start':
       case 'retry': countdown(now); break
@@ -289,10 +330,14 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       state.copied=false
       notify()
     }
-    if(state.screen==='title') {
+    const statsOpen=state.screen==='stats' || (state.screen==='help' && state.under==='stats')
+    if(state.screen==='title' || statsOpen) {
       const old=state.number
       refreshDate()
-      if(old!==state.number) notify()
+      if(old!==state.number) {
+        if(statsOpen) loadStats()
+        notify()
+      }
     }
     if(state.screen==='countdown') {
       const count=Math.ceil((goAt-now)/1000)
