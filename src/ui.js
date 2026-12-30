@@ -1,26 +1,29 @@
 import { surface, white, tar, ink, mint, red, gold } from './pixels.js'
 import { layout, scenery, drawCar, path } from './scene.js'
 import { createCar, course, HZ } from './simulation.js'
-import { compare } from './reference.js'
+import { compare, medals, signed } from './reference.js'
+import { rounds, needed } from './campaign.js'
 import { driving } from './driving.js'
-import { plate, menus, modal, buttonsFor, preview, tools, lessonPanel, lessonDone } from './menus.js'
+import { plate, menus, modal, buttonsFor, preview, tools, lessonPanel, lessonDone, starRow } from './menus.js'
 
 const cues = ['HOLD TO BRAKE','RELEASE TO TURN','TAP FOR GAS','FULL THROTTLE']
 const accents = [red,gold,mint,mint]
 
+// The black panel in the top corner, with one clean yellow edge.
 function banner(p,w,h) {
+  if(p.oy) p.box(-p.ox,-p.oy,w+p.ox,p.oy,ink)
   for(let y=0;y<h;y++) {
     const width=w-Math.floor(y/3)
-    p.box(0,y,width,1,ink)
+    p.bleed(0,y,width,1,ink)
     p.box(width,y,3,1,gold)
-    p.box(width+4,y,2,1,ink)
+    p.box(width+3,y,3,1,ink)
   }
 }
 
 function instructions(p,tall) {
   const {height:h,width:w,box,pixel,text}=p
   const y=h-(tall?30:24)
-  box(0,y,w,h-y,ink)
+  p.bleed(0,y,w,h-y,ink)
   const steps=[['HOLD','BRAKE'],['RELEASE','TURN'],['TAP','GAS']]
   for(let i=0;i<3;i++) {
     const x= (tall?[30,90,150]:[52,161,267])[i]
@@ -51,7 +54,7 @@ function instructions(p,tall) {
   }
 }
 
-function timing(p,tall,car,reference,regrip=false) {
+function timing(p,tall,car,reference,regrip=false,early=false) {
   const {box,text,width:w,height:h}=p
   const phase=car.inputs.length
   const color=accents[phase]
@@ -62,15 +65,18 @@ function timing(p,tall,car,reference,regrip=false) {
   text((car.tick/HZ).toFixed(2)+' S',89,12)
   const y=h-(tall?46:32)
   box(0,y,w,h-y,ink)
-  const cue=regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
+  const cue=early?'TOO EARLY':regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
   const baseline=y+(tall?11:7)
   const x=tall?7:13
-  text(cue,x,baseline,color,2,true)
+  text(cue,x,baseline,early?gold:color,2,true)
   if (phase===3) {
     for(let i=0;i<3;i++) for(let j=-5;j<=5;j++)
       box(w-47+i*12-Math.abs(j),baseline+7+j,5,1,mint)
     return
   }
+  // Later in the week you judge the corner by its boards alone.
+  const {help=2}=reference
+  if(!help) return
   const remaining = (reference.inputs[phase]-car.tick)/HZ
   const now=remaining<=0.18
   const prompt=now?(tall?'NOW':'NOW!'):remaining.toFixed(1)+' S'
@@ -78,7 +84,9 @@ function timing(p,tall,car,reference,regrip=false) {
   const fill = Math.min(1,Math.max(0,(car.tick-start)/(reference.inputs[phase]-start)))
   const bar=y+(tall?32:24)
   const right=w-x
-  if(now) {
+  if(help<2) {
+    // Only the bar is left.
+  } else if(now) {
     const left=right-(tall?41:53)
     plate(p,left,baseline-3,right-left,19,color)
     text(prompt,left+4,baseline,ink,2)
@@ -88,27 +96,25 @@ function timing(p,tall,car,reference,regrip=false) {
   box(right-2,bar-2,2,8,white)
 }
 
-function legend(p,tall,right,practice) {
+function legend(p,tall,right,note,mapped) {
   const y=tall?235:p.height-24
-  if(!tall) p.box(0,y,p.width,p.height-y,ink)
-  const x=tall?(right?88:8):practice?10:66, top=y+9
+  if(!tall) p.bleed(0,y,p.width,p.height-y,ink)
+  const x=tall?(right?88:8):10, top=y+9
   p.box(x,top+2,18,2,gold)
-  p.text(tall || practice?'YOU':'YOUR LINE',x+24,top)
-  const target=tall?x:practice?68:174, row=tall?top+12:top
+  p.text('YOU',x+24,top)
+  const target=tall?x:68, row=tall?top+12:top
   for(let i=0;i<3;i++) p.box(target+i*7,row+2,4,2,mint)
-  p.text(tall || practice?'PERFECT':'PERFECT LINE',target+24,row)
-  if(practice) {
-    if(tall) p.box(0,271,180,17,ink)
-    p.text('MAP / ESC OR SWIPE RIGHT',tall?18:165,tall?277:top,white)
-  }
+  p.text('PERFECT',target+24,row)
+  if(tall) p.bleed(0,271,180,17,ink)
+  p.text(note,tall?18:165,tall?277:top,mapped?white:gold)
 }
 
 function lastTry(p,tall,state,ui) {
   const {best,ready,until,temporary}=state
   const top=tall?246:154
-  p.box(0,top,p.width,p.height-top,ink)
+  p.bleed(0,top,p.width,p.height-top,ink)
   const x=tall?8:11
-  const line=best?best.time.toFixed(2)+' S / '+Math.round(best.speed)+' KM/H':'NO FINISH'
+  const line=best?best.time.toFixed(2)+' S / '+best.speed.toFixed(2)+(tall?'':' KM/H'):'NO FINISH'
   p.text('BEST',x,top+5,gold)
   p.text(line,x+32,top+5)
   p.text(ready?'NEW CORNER READY':'NEXT IN '+until,x,top+15,mint)
@@ -119,9 +125,9 @@ function lastTry(p,tall,state,ui) {
   p.box(left+50,row+2,4,2,mint)
   p.text('PERFECT',left+60,row)
   const medal=best?.medal
-  if(medal) p.text(medal,tall?124:156,top+(tall?15:5),white)
+  if(medal) p.text(medal,tall?132:148,top+15,white)
   ui.announcement+=' Best. '+line+' '+(medal||'')+'. '+(ready?'New corner ready.':'Next corner at local midnight.')
-  if(temporary) p.text('NO SAVES',tall?124:146,top+(tall?29:15),red)
+  if(temporary) p.text('NO SAVES',tall?124:202,top+(tall?29:1),red)
 }
 
 export const impact = 1000
@@ -129,7 +135,7 @@ export const revealDuration = 1320
 
 function stamp(p,x,y,medal,elapsed) {
   const {box,text}=p
-  const c=({GOLD:gold,SILVER:white,BRONZE:red})[medal]
+  const c=({PERFECT:mint,GOLD:gold,SILVER:white,BRONZE:red})[medal]
   const radius=elapsed<0?Math.round(10-elapsed/24):elapsed<60?8:10
   // Folded ribbon tails behind three distinct medal silhouettes.
   for(let j=4;j<14;j++) {
@@ -138,12 +144,12 @@ function stamp(p,x,y,medal,elapsed) {
     box(x+2+inset,y+j,7-inset,1,red)
   }
   for(let j=-radius;j<=radius;j++) {
-    const r = medal==='GOLD' ? Math.round(Math.sqrt((radius+0.25)**2-j*j)) :
+    const r = medal==='GOLD' || medal==='PERFECT' ? Math.round(Math.sqrt((radius+0.25)**2-j*j)) :
       medal==='SILVER' ? radius-Math.abs(j) : radius-Math.max(0,Math.abs(j)-radius+3)
     box(x-r,y+j,2*r+1,1,elapsed>=0 && elapsed<55?white:c)
     if(j===-radius+2 && medal!=='SILVER') box(x-r+1,y+j,r,1,white)
   }
-  text(({GOLD:'1',SILVER:'2',BRONZE:'3'})[medal],x-2,y-3,ink)
+  text(({PERFECT:'*',GOLD:'1',SILVER:'2',BRONZE:'3'})[medal],x-2,y-3,ink)
   if(elapsed>=0 && elapsed<300) for(let i=0;i<10;i++) {
     const angle=i*Math.PI/5
     const d=11+elapsed/13
@@ -155,9 +161,9 @@ function stamp(p,x,y,medal,elapsed) {
 
 function speedDigits(p,digits,x,y,speed,elapsed,done) {
   digits.data.fill(ink)
-  const target=String(Math.round(speed))
+  const [target,part]=speed.toFixed(2).split('.')
   const t=Math.min(1,Math.max(0,(elapsed-155)/740))
-  const reading=Math.round(speed)*(1-(1-t)**2)
+  const reading=Number(target)*(1-(1-t)**2)
   for(let i=0;i<target.length;i++) {
     // Roll higher places only as the lower digits carry.
     const place=10**(target.length-i-1)
@@ -168,14 +174,26 @@ function speedDigits(p,digits,x,y,speed,elapsed,done) {
   }
   const w=digits.width
   for(let row=0;row<digits.height;row++)
-    p.data.set(digits.data.subarray(row*w,(row+1)*w),(y+row)*p.width+x)
+    p.full.data.set(digits.data.subarray(row*w,(row+1)*w),(y+p.oy+row)*p.full.width+x+p.ox)
   const units=x+target.length*18+5
-  p.text(done?'EXIT':'LAST',units,y+1,white)
-  p.text('KM/H',units,y+13,gold)
+  const tall=p.width===180
+  p.text(tall?'KM/H':done?'EXIT':'LAST',units,y+1,white)
+  p.text('.'+part+(tall?'':' KM/H'),units,y+13,gold)
 }
 
-function results(p,tall,run,reference,reveal,digits) {
+// How far away the next medal is.
+export function chase(run,reference) {
+  const {gap,medal}=compare(run,reference)
+  if(run.reason!=='finish' || run.offTime || medal==='PERFECT') return ''
+  const cutoffs={...medals,GOLD:reference.gold ?? medals.GOLD}
+  const next=Object.keys(cutoffs).filter(id=>gap>cutoffs[id]+0.005).at(-1)
+  return next?next+' -'+Math.max(0.01,gap-cutoffs[next]).toFixed(2):''
+}
+
+function results(p,tall,state,reveal,digits) {
   const {text}=p
+  const {run,reference,mark,record,round}=state
+  const ideal=reference.best ?? reference
   const r=run.car.result
   const {gap,medal,tip}=compare(r,reference)
   const done=r.reason==='finish'
@@ -184,22 +202,29 @@ function results(p,tall,run,reference,reveal,digits) {
   const right=reference.track.direction<0
   const x=tall?(right?88:8):10,y=tall?108:(right?60:8)
   if(tall) plate(p,x-6,y-8,97,166,ink)
-  else if(right) plate(p,0,y-6,195,100,ink)
+  else if(right) p.bleed(0,y-6,195,100,ink)
   else banner(p,216,100)
   speedDigits(p,digits,x,y,r.speed,reveal,done)
-  const badgeX=tall?x+11:x+108, badgeY=y+(tall?39:10)
+  const badgeX=tall?x+11:x+120, badgeY=y+(tall?39:10)
   const since=reveal-impact
   if(medal && since>=-110) {
     stamp(p,badgeX,badgeY,medal,since)
-    if(since>=0) text(medal,badgeX+18,badgeY-3,white)
-  } else if(!medal && since>=0) text(heading,badgeX-(tall?10:4),badgeY-3,red)
+    if(since>=0) text(medal,badgeX+(tall?18:16),badgeY-3,white)
+  } else if(!medal && since>=0) text(heading,badgeX-(tall?10:8),badgeY-3,red)
+  if(since>=0) {
+    const under=badgeX+(medal?(tall?18:16):tall?-10:-8), second=badgeY+7
+    if(round && done) starRow(p,{medal},under,second)
+    const left=under+(round && done?25:0)
+    if(record && (mark || medal)) text(round?'NEW':'NEW BEST',left,second,mint)
+    else if(done && mark) text((round?'':'BEST ')+signed(r.time-mark.time),left,second,white)
+  }
   const row=y+(tall?61:29)
   text('YOU',x,row,gold)
   text(r.time.toFixed(2)+' S',x+38,row)
   text('IDEAL',x,row+12,mint)
-  text(reference.time.toFixed(2)+' S',x+38,row+12)
+  text(ideal.time.toFixed(2)+' S',x+38,row+12)
   const roundedGap=Number(gap.toFixed(2)) || 0
-  const diff=done?(roundedGap>=0?'+':'')+roundedGap.toFixed(2)+' S':'DNF'
+  const diff=done?signed(gap)+' S':'DNF'
   text('GAP',tall?x:x+104,tall?row+24:row)
   text(diff,tall?x+38:x+104,tall?row+24:row+12,roundedGap<=0 && done?mint:white)
   if (tall) {
@@ -208,11 +233,23 @@ function results(p,tall,run,reference,reveal,digits) {
     text(tip.slice(cut+1),x,y+115)
   } else text(tip,x,y+55)
   return {
-    announcement:heading+' '+Math.round(r.speed)+' km/h. '+r.time.toFixed(2)+' seconds. '+tip+'.'}
+    announcement:heading+' '+r.speed.toFixed(2)+' km/h. '+r.time.toFixed(2)+' seconds. '+tip+'.'+
+      (record && mark?' New best.':'')}
 }
 
-export function display(portrait) {
-  const p=surface(portrait?180:320,portrait?320:180)
+const canAdvance=({round,stars})=>round<rounds.length && needed(round+1)<=stars
+
+// The picture fills whatever size it is given. Menus keep a 320 x 180 or
+// 180 x 320 page and sit against an edge or in the middle of it.
+export function display(portrait,width=portrait?180:320,height=portrait?320:180) {
+  const p=surface(width,height)
+  const pw=portrait?180:320,ph=portrait?320:180
+  const mx=Math.floor((width-pw)/2),my=Math.floor((height-ph)/2)
+  const middle=p.page(mx,my,pw,ph)
+  const side=p.page(0,my,pw,ph)
+  const top=p.page(0,0,pw,ph)
+  const bottom=p.page(0,height-ph,pw,ph)
+  const low=p.page(mx,height-ph,pw,ph)
   let view,bg,clean,drive
   const digits=surface(58,21)
   const {box,text,width:w}=p
@@ -220,13 +257,16 @@ export function display(portrait) {
     const {run,reference,reduced}=state
     const reveal=reduced?revealDuration:state.reveal??revealDuration
     const screen=state.screen==='help'?state.under:state.screen
-    const ui=buttonsFor(p)
+    const ui=buttonsFor(p,state.focus)
+    // Draw and place controls in the same part of the screen.
+    const on=page=>ui.page=page
     const track=reference?.track || course
     const car=run?.car || createCar(track)
-    const menu=['title','guide','stats','settings','reset','loading','complete'].includes(screen)
+    const corner=portrait?middle:track.direction<0?bottom:top
+    const menu=['title','campaign','guide','stats','settings','reset','loading','complete'].includes(screen)
     const fixed=!!(reduced && run && !car.result)
     if(!menu && (view?.track!==track || view.fixed!==fixed)) {
-      view=layout(portrait,track,fixed)
+      view=layout(portrait,track,fixed,width,height)
       view.fixed=fixed
       bg=scenery(view)
       if(!fixed) clean=scenery(view,false)
@@ -235,21 +275,22 @@ export function display(portrait) {
     const revealing=screen==='result' && reveal<revealDuration
     const crossing=revealing && reveal<155 && car.result.reason==='finish'
     if(menu) {
-      menus(p,ui,screen,state,stamp)
+      const scenic=['title','reset','loading','complete'].includes(screen)
+      menus(on(scenic && !portrait?side:middle),ui,screen,state,stamp)
     } else if(screen==='race' || crossing || (run && !car.result)) {
       let cam
       if(fixed) {
         p.data.set(bg.data)
-        path(p,view,reference.trace,mint,true)
+        path(p,view,(reference.best ?? reference).trace,mint,true)
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
         cam={x,y}
       } else {
-        drive??=driving(p,portrait,track)
-        cam=drive(run,reference,crossing?reveal:0)
+        drive??=driving(p,portrait,track,mx,my)
+        cam=drive(run,reference,crossing?reveal:0,reduced,state.ghost)
       }
-      if(run.cues) lessonPanel(p,ui,state)
-      else timing(p,portrait,car,reference,state.regrip)
+      if(run.cues) lessonPanel(on(p),ui,state)
+      else timing(p,portrait,car,reference,state.regrip,state.early || car.tick-run.early<0.6*HZ)
       if(fixed && (car.curb || car.dirt || car.slip>0.2)) {
         const note=car.curb?'CURB':car.dirt?'OFF ROAD':'SLIDING'
         const y=portrait?109:58
@@ -262,50 +303,60 @@ export function display(portrait) {
           plate(p,left,top,24,13,ink)
           text('GO!',left+4,top+3,mint)
         }
+        on(p)
         ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':cues[car.inputs.length])
       }
     } else {
       p.data.set(screen==='result'?clean.data:bg.data)
       const t=revealing?Math.max(0,reveal-155):revealDuration
-      path(p,view,reference.trace,mint,true,Math.min(1,t/550))
+      path(p,view,(reference.best ?? reference).trace,mint,true,Math.min(1,t/550))
       if(screen==='lessonDone') {
         drawCar(p,view,car)
-        lessonDone(p,ui,state)
+        lessonDone(on(portrait?middle:top),ui,state)
       } else if(run) {
         const lead=path(p,view,run.trace,gold,false,Math.min(1,Math.max(0,(t-60)/690)))
         if(lead && revealing && t<750) {
           box(lead[0]-2,lead[1]-2,5,5,gold)
           box(lead[0]-1,lead[1]-1,3,3,white)
         }
-        ui.announcement=results(p,portrait,run,reference,reveal,digits).announcement
-        if(state.daily && state.used===3) lastTry(p,portrait,state,ui)
-        else legend(p,portrait,track.direction<0,state.daily===false)
+        ui.announcement=results(corner,portrait,state,reveal,digits).announcement
+        const under=portrait?middle:low
+        if(state.daily && state.used===3) lastTry(under,portrait,state,ui)
+        else if(state.daily) legend(under,portrait,track.direction<0,revealing?'':chase(run.car.result,reference),false)
+        else if(state.opened) legend(under,portrait,track.direction<0,'ROUND '+state.opened+' IS OPEN',false)
+        else legend(under,portrait,track.direction<0,'MAP / ESC OR SWIPE RIGHT',true)
       } else {
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
         for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
-        instructions(p,portrait)
-        if(screen==='preview') preview(p,ui,state)
+        instructions(portrait?middle:low,portrait)
+        if(screen==='preview') preview(on(corner),ui,state)
       }
     }
     if(screen==='result') {
-      if(revealing) ui.add('skip',[0,0,w,p.height],'SHOW RESULT')
-      else {
-        const left=state.daily?(3-state.used)+' LEFT':'UNLIMITED'
+      if(revealing) {
+        on(p)
+        ui.add('skip',[0,0,w,p.height],'SHOW RESULT')
+      } else {
+        const at=on(corner)
+        const goal=chase(run.car.result,reference)
+        const left=state.daily?(3-state.used)+' LEFT':goal || 'UNLIMITED'
         const y=portrait?292:(track.direction<0?125:73),x=portrait?4:10
         const bw=portrait?72:84
         const spent=state.daily && state.used>=3
-        if(portrait) box(0,288,180,32,ink)
-        ui.button('retry',[x,y,bw,23],'TRY AGAIN',true,left,spent)
-        ui.button('menu',[x+bw+4,y,40,23],'MENU',spent)
+        if(portrait) at.bleed(0,288,180,32,ink)
+        ui.button('retry',[x,y,bw,23],'TRY AGAIN',true,left.length*6>bw?left.replace('PERFECT','TOP'):left,spent)
+        const [id,label]=!state.round?['menu','MENU']:canAdvance(state)?['next','NEXT']:['rounds','ROUNDS']
+        ui.button(id,[x+bw+4,y,40,23],label,spent)
         ui.button('share',[x+bw+48,y,portrait?52:46,23],state.copied?'COPIED':'SHARE')
         ui.announcement+=' '+left+'.'
-        if(!state.daily) ui.announcement+=' Escape or swipe right to return to the practice map.'
+        if(!state.daily) ui.announcement+=' Escape or swipe right to return to the map.'
         if(state.daily && state.temporary) {
           if(!spent) {
             const left=portrait?(track.direction<0?97:8):4
-            plate(p,left,portrait?267:159,60,16,ink)
-            text('NO SAVES',left+6,portrait?271:164,red)
+            const page=portrait?middle:low
+            plate(page,left,portrait?267:159,60,16,ink)
+            page.text('NO SAVES',left+6,portrait?271:164,red)
           }
           ui.announcement+=' Storage unavailable. Progress lasts until reload.'
         }
@@ -315,8 +366,8 @@ export function display(portrait) {
         }
       }
     }
-    if(['paused','countdown','help','share'].includes(state.screen)) modal(p,ui,state)
-    tools(p,ui,state.screen)
+    if(['paused','countdown','help','share'].includes(state.screen)) modal(on(p),ui,state)
+    tools(on(p),ui,state.screen)
     return {...ui,label:ui.controls[0].label.split(' / ')[0]}
   }
   return {p,draw}

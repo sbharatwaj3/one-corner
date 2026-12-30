@@ -18,7 +18,7 @@ const font = {
   9:[14,17,17,15,1,1,14], '?':[14,17,1,6,4,0,4], '!':[4,4,4,4,4,0,4],
   '.':[0,0,0,0,0,0,4], ':':[0,0,4,0,0,4,0], '/':[1,1,2,4,8,16,16],
   '-':[0,0,0,31,0,0,0], '+':[0,4,4,31,4,4,0], '°':[6,9,6,0,0,0,0],
-  "'":[4,4,8,0,0,0,0], '#':[10,10,31,10,31,10,10], ',':[0,0,0,0,4,4,8]
+  '*':[4,4,31,14,14,27,17], "'":[4,4,8,0,0,0,0], '#':[10,10,31,10,31,10,10], ',':[0,0,0,0,4,4,8]
 }
 
 export function surface(width, height) {
@@ -56,5 +56,20 @@ export function surface(width, height) {
       x += 6 * scale
     }
   }
-  return { width, height, pixel, box, line, text, data }
+  // A smaller page inside this one. It keeps its own coordinates, so a
+  // menu laid out at 320 x 180 can sit anywhere on a larger screen.
+  // bleed fills a box and carries it on to the screen edge on any side
+  // where it already touches the edge of the page.
+  function page(ox, oy, w, h) {
+    function bleed(x, y, bw, bh, c) {
+      const left=x<=0?-ox:x, top=y<=0?-oy:y
+      box(left+ox, top+oy, (x+bw>=w?width-ox:x+bw)-left, (y+bh>=h?height-oy:y+bh)-top, c)
+    }
+    return { width:w, height:h, ox, oy, data, full, bleed,
+      pixel:(x,y,c)=>pixel(x+ox,y+oy,c), box:(x,y,bw,bh,c)=>box(x+ox,y+oy,bw,bh,c),
+      line:(x,y,x2,y2,c)=>line(x+ox,y+oy,x2+ox,y2+oy,c),
+      text:(str,x,y,...rest)=>text(str,x+ox,y+oy,...rest) }
+  }
+  const full = { width, height, ox:0, oy:0, pixel, box, line, text, data, page, bleed:box }
+  return full
 }

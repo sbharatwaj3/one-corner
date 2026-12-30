@@ -50,21 +50,24 @@ async function openGame(t) {
 // After one arrow key press during a run, holding Space opens the pause menu instead of braking.
 test('holding Space still brakes after an arrow key was pressed while driving',async t=>{
   const game=await openGame(t)
+  const {dailyCorner,cornerNumber}=await import('../src/daily.js')
+  const reference=dailyCorner(cornerNumber(new Date()))
   game.click('daily')
   game.click('start')
   game.wait(3100)
   assert.equal(game.buttons()[0]['aria-label'],'HOLD TO BRAKE')
   game.down('ArrowRight')
   game.up('ArrowRight')
-  game.wait(500)
+  // Wait for the braking zone. Presses long before it are ignored.
+  game.wait(1000*(reference.inputs[0]-60)/120)
   game.down('Space')
   assert.equal(game.buttons()[0]['aria-label'],'RELEASE TO TURN','Space should brake, but the screen says: '+game.status())
 })
 
 // "Use elapsed time across a fixed finish line for medal thresholds, with exit speed as the prominent result."
-// "Show the time gap and one useful observation about the player's timing." How to Play promises "GOLD +0.15 S".
-// A finish 0.153 s behind is shown as "+0.15 S" but gets Silver, so the screen contradicts the stated Gold limit.
-test('a result that shows a gap of +0.15 S is awarded the Gold that How to Play promises for it',async()=>{
+// "Show the time gap and one useful observation about the player's timing." How to Play promises "GOLD 0.20".
+// A finish 0.203 s behind is shown as "+0.20 S" but gets Silver, so the screen contradicts the stated Gold limit.
+test('a result that shows a gap of +0.20 S is awarded the Gold that How to Play promises for it',async()=>{
   const {dailyCorner}=await import('../src/daily.js')
   const {display}=await import('../src/ui.js')
   const {surface}=await import('../src/pixels.js')
@@ -72,7 +75,7 @@ test('a result that shows a gap of +0.15 S is awarded the Gold that How to Play 
   const {act}=await import('../src/simulation.js')
   const reference=dailyCorner(363)
   const run=new Run(0,reference.track)
-  const late=[2,14,14]
+  const late=[0,9,9]
   reference.inputs.forEach((tick,i)=>{
     run.advanceTo(tick+late[i])
     act(run.car,i===1?'up':'down')
@@ -100,9 +103,10 @@ test('a result that shows a gap of +0.15 S is awarded the Gold that How to Play 
     }
     return false
   }
-  const promised=/GOLD\s+\+0\.15 S/.test(guide) && shows('+0.15 S')
-  assert.ok(!promised || announcement.startsWith('GOLD'),
-    'The gap on screen reads +0.15 S, the stated Gold limit, but the result is: '+announcement)
+  assert.match(guide,/GOLD 0\.20/)
+  assert.ok(shows('+0.20 S'))
+  assert.ok(announcement.startsWith('GOLD'),
+    'The gap on screen reads +0.20 S, the stated Gold limit, but the result is: '+announcement)
 })
 
 // "At 360 by 640 and 1366 by 768 browser sizes, essential text, controls and track information remain visible and sharp."

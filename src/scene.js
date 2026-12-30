@@ -1,27 +1,41 @@
-import { course, road } from './simulation.js'
+import { course, road, pointAt, corners, outside } from './simulation.js'
 import { surface, ink, tar, white, mint, gold, red, pine, grass } from './pixels.js'
 
-export function layout(portrait,track=course,fixed=false) {
-  const width = portrait ? 180 : 320, height = portrait ? 320 : 180
+// How far a course reaches along the approach and across it.
+function reach(track) {
+  let {finishX:x,finish:y}=track
+  if(track.second) for(let s=0;s<corners(track);s+=4) {
+    const [px,py]=pointAt(track,s,0)
+    x=Math.max(x,px)
+    y=Math.max(y,py)
+  }
+  return [x,y]
+}
+
+export function layout(portrait,track=course,fixed=false,width=portrait?180:320,height=portrait?320:180) {
+  const ox=Math.floor((width-(portrait?180:320))/2), oy=Math.floor((height-(portrait?320:180))/2)
+  const [far,deep]=reach(track)
   const right=track.direction<0
   // Leave room for the race HUD above and below a stationary course.
-  const scale=fixed?Math.min((portrait?100:76)/track.finish,(portrait?154:210)/(track.finishX-track.start)):
-    track===course?1:Math.min(0.97, (portrait?116:99)/track.finish,215/(track.finishX-track.start))
+  const scale=fixed?Math.min((portrait?100:76)/deep,(portrait?154:210)/(far-track.start)):
+    track===course?1:Math.min(0.97, (portrait?116:99)/deep,215/(far-track.start))
   // Leave room for the far flag below Help on portrait right-handers.
   const end=portrait && right?241:256
-  const start=fixed?(portrait?58:Math.round(150-(track.finishX-track.start)*scale/2)):
-    track===course?32:Math.min(75,end-Math.round((track.finishX-track.start)*scale))
+  const start=fixed?(portrait?58:Math.round(150-(far-track.start)*scale/2)):
+    track===course?32:Math.min(75,end-Math.round((far-track.start)*scale))
   const base=fixed?(portrait?(right?40:140):(right?53:129)):
     track===course?(portrait?125:122):portrait?(right?33:147):(right?27:129)
   function project(x, y) {
     const along=start+Math.round((x-track.start)*scale)
     const across=base-Math.round(y*scale)
-    return portrait ? [across, 305-along] : [along,across]
+    return portrait ? [across+ox, 305-along+oy] : [along+ox,across+oy]
   }
   function world(x, y) {
+    x-=ox
+    y-=oy
     return [track.start+((portrait?305-y:x)-start)/scale,(base-(portrait?x:y))/scale]
   }
-  return { width, height, portrait, project, world, scale, track }
+  return { width, height, ox, oy, portrait, project, world, scale, track }
 }
 
 function forest(p, view, random) {
@@ -74,22 +88,27 @@ function forest(p, view, random) {
 }
 
 function track(p,view,random) {
-  const {arc,exit}=view.track
+  const {exit,arc:first,second,halfWidth:hw,wet,bumps,kerb}=view.track
+  const arc=corners(view.track)
   for(let y=0;y<p.height;y++) for(let x=0;x<p.width;x++) {
     const [wx,wy]=view.world(x,y)
-    const {s,offset}=road(wx,wy,view.track)
-    const d = Math.abs(offset)
-    const bend = s > -12 && s < arc+11
+    const at=road(wx,wy,view.track), s=at.s
+    const offset=at.offset*outside(view.track,s)
+    const d = Math.abs(offset)+18-hw
+    const bend = s > -12 && s < arc+11 && !(second && second.turn<0 && s>first+3 && s<first+second.link-3)
     const curb = bend && offset < 0
     const stripe = Math.floor((s+12)/(curb ? 9 : 7))%2 === 0
     let c = grass
     if (d < 18) {
       c = tar
       if(random(540)===0) c=ink
+      if(wet && Math.sin(wx*0.31+Math.sin(wy*0.23)*2)+Math.sin(wy*0.47-wx*0.11)>1.1) c=pine
+      if(wet && random(130)===0) c=white
+      if(bumps && s>-bumps[0] && s<-bumps[1] && Math.floor(s+400)%4===0) c=ink
       if(s>=arc+exit && s<arc+exit+6)
         c = (Math.floor(offset/3)+Math.floor((s-arc-exit)/3))%2 ? ink : white
     } else if (d < 19) c = white
-    else if (curb && d < 23) c = stripe ? red : white
+    else if (curb && d < 23) c = kerb ? (stripe ? gold : ink) : stripe ? red : white
     else if (d < (curb ? 24 : 20)) c = ink
     else if (d < (curb ? 26 : 22)) c = pine
     else if (offset>0 && d>=25 && d<31) {
@@ -101,7 +120,7 @@ function track(p,view,random) {
 
 function signs(p,view,boards) {
   const {project,portrait,track:t}=view
-  const {bend,radius,direction:dir,sin,cos}=t
+  const {bend,direction:dir,sin,cos,arc,second}=t
   const {box,pixel,text}=p
   for (const n of boards ? [100,60,30] : []) {
     const [x,y]=project(bend-n,dir*(view.scale>1?26:30))
@@ -124,26 +143,32 @@ function signs(p,view,boards) {
         pixel(left,row+1+j,white)
     }
   }
-  for (const f of [0.35,0.54,0.73]) {
-    const a=t.angle*f
-    const [x,y] = project(bend+(radius+36)*Math.sin(a),dir*(radius-(radius+36)*Math.cos(a)))
+  const last=second && arc+second.link
+  const spots=second ? [[arc*0.4,1],[arc*0.7,1],[last+second.arc*0.4,second.turn],[last+second.arc*0.7,second.turn]] :
+    [[arc*0.35,1],[arc*0.54,1],[arc*0.73,1]]
+  for (const [s,turn] of spots) {
+    const [wx,wy]=pointAt(t,s,36*turn)
+    const [x,y] = project(wx,dir*wy)
+    const left=dir*turn>0
     box(x-1,y+4,3,4,ink)
     box(x-8,y-6,17,13,ink)
     box(x-7,y+6,15,1,tar)
     for (let i=-4;i<=4;i++) {
       const dx=Math.abs(i)
       for (const shift of [-5,1]) {
-        box(x+shift+(dir>0?dx:4-dx),y+i,3,1,gold)
+        box(x+shift+(left?dx:4-dx),y+i,3,1,gold)
       }
     }
   }
-  const a=t.angle/2
-  const [ax,ay]=project(bend+(radius-31)*Math.sin(a),dir*(radius-(radius-31)*Math.cos(a)))
-  for(let i=-5;i<=5;i++) {
-    const w=5-Math.abs(i)
-    box(ax-w,ay+i,2*w+1,1,ink)
-    if (w>0) box(ax-w+1,ay+i,2*w-1,1,mint)
-    if (w>2) box(ax-w+3,ay+i,2*w-5,1,ink)
+  for(const [s,turn] of second?[[arc/2,1],[last+second.arc/2,second.turn]]:[[arc/2,1]]) {
+    const [wx,wy]=pointAt(t,s,-31*turn)
+    const [ax,ay]=project(wx,dir*wy)
+    for(let i=-5;i<=5;i++) {
+      const w=5-Math.abs(i)
+      box(ax-w,ay+i,2*w+1,1,ink)
+      if (w>0) box(ax-w+1,ay+i,2*w-1,1,mint)
+      if (w>2) box(ax-w+3,ay+i,2*w-5,1,ink)
+    }
   }
 }
 

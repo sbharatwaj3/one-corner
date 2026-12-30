@@ -39,11 +39,13 @@ test('short brake holds and earlier clean exits stay within gold of the target',
   }
 })
 
-test('gas advice distinguishes a quicker clean exit from running wide', () => {
+test('advice names the change that saves time, and warns about gas that runs wide', () => {
   const early = replay([brake, turn, gas - 24])
   assert.equal(early.offTime, 0)
   assert.ok(early.time < reference.time && early.speed > reference.speed)
-  assert.match(compare(early, reference).tip, /KEEP/)
+  assert.equal(compare(early, reference).medal, 'PERFECT')
+  const slow = replay([brake, turn, gas + 60])
+  assert.match(compare(slow, reference).tip, /^GAS 0\.50 S SOONER$/)
   const wide = replay([brake, turn, gas - HZ])
   assert.ok(wide.offTime > 0)
   assert.match(compare(wide, reference).tip, /WAIT/)

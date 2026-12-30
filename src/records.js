@@ -1,10 +1,12 @@
-import {generation} from './daily.js'
+import {generation,weekly} from './daily.js'
 
 const dailyPrefix='one-corner.daily.'
 const lessonKey='one-corner.lesson'
 const settingsKey='one-corner.settings'
 const indexKey='one-corner.days'
-const rank={GOLD:3,SILVER:2,BRONZE:1}
+const campaignKey='one-corner.campaign'
+const rank={PERFECT:4,GOLD:3,SILVER:2,BRONZE:1}
+export const stars=result=>Math.min(3,rank[result?.medal]||0)
 
 export function bestFinish(slots) {
   return slots.filter(r=>r?.reason==='finish').sort((a,b)=>
@@ -77,12 +79,28 @@ export function dailyBook(storage) {
     return Array.isArray(saved)?saved.filter(Number.isSafeInteger):[]
   }
   function write(number,slots) {
-    put(dailyPrefix+number,JSON.stringify({generation,slots}))
+    put(dailyPrefix+number,JSON.stringify({generation:number<weekly?1:generation,slots}))
     // Minimal key/value stores may have no Storage.key() iterator.
     if(!temporary && !storage.key) {
       const numbers=index()
       if(!numbers.includes(number)) put(indexKey,JSON.stringify([...numbers,number]))
     }
+  }
+  // Best result for each round. Ignore damaged entries one at a time.
+  function campaign() {
+    const saved=json(campaignKey)
+    const results={}
+    if(saved && typeof saved==='object') for(const [round,r] of Object.entries(saved)) {
+      if(/^\d+$/.test(round) && validResult(r) && r.reason==='finish') results[round]=r
+      else damaged=true
+    }
+    return results
+  }
+  function finishRound(round,result) {
+    const results=campaign()
+    const best=bestFinish([results[round],result])
+    if(best!==result) return
+    put(campaignKey,JSON.stringify({...results,[round]:result}))
   }
   function numbers() {
     const days=new Set()
@@ -102,7 +120,7 @@ export function dailyBook(storage) {
   }
   function history(today) {
     const days=new Map()
-    const totals={days,streak:0,finishes:0,best:0,GOLD:0,SILVER:0,BRONZE:0}
+    const totals={days,streak:0,finishes:0,best:0,saved:new Set(),PERFECT:0,GOLD:0,SILVER:0,BRONZE:0}
     for(const number of numbers()) {
       if(number>today) continue
       const slots=read(number)
@@ -117,7 +135,15 @@ export function dailyBook(storage) {
     }
     // Today is still open. Yesterday's streak lasts until local midnight.
     let day=days.get(today)?.best?today:today-1
-    while(days.get(day--)?.best) totals.streak++
+    // One missed day in each Monday-to-Sunday week is forgiven.
+    let spent
+    for(;;day--) {
+      if(days.get(day)?.best) { totals.streak++; continue }
+      const week=Math.floor((day+2)/7)
+      if(week===spent || !days.get(day-1)?.best) break
+      spent=week
+      totals.saved.add(day)
+    }
     return totals
   }
   function settings() {
@@ -136,7 +162,7 @@ export function dailyBook(storage) {
     const keys=[...numbers()].map(day=>dailyPrefix+day)
     let cleared=true
     try {
-      for(const key of [...keys,indexKey,lessonKey,settingsKey]) storage.removeItem(key)
+      for(const key of [...keys,indexKey,lessonKey,settingsKey,campaignKey]) storage.removeItem(key)
     } catch { cleared=false }
     memory.clear()
     damaged=false
@@ -148,7 +174,7 @@ export function dailyBook(storage) {
     }
     return cleared
   }
-  return {read,write,history,settings,saveSettings,reset,
+  return {read,write,history,campaign,finishRound,settings,saveSettings,reset,
     lessonComplete:()=>get(lessonKey)==='done',completeLesson:()=>put(lessonKey,'done'),
     get temporary(){return temporary},get damaged(){return damaged}}
 }

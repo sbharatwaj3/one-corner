@@ -148,7 +148,7 @@ test('a missed full day breaks the streak and the calendar distinguishes missed,
   const ui = view.draw(nav.state)
   assert.match(ui.announcement, /Streak 1 DAY/)
   assert.match(ui.announcement, /SILVER/)
-  assert.match(ui.announcement, /BEST 119 KM\/H/)
+  assert.match(ui.announcement, /10\.10 S \/ 119\.00/)
 
   const cellTopLeft = i => [150 + (i % 7) * 23, 35 + 12 + Math.floor(i / 7) * 17]
   // Index 20 is today (done + gold border), index 19 is n-1 (DNF/not done -> tar fill), index 18 is n-2 (missed -> tar fill), index 17 is n-3 (done -> mint fill).
@@ -177,8 +177,8 @@ test('a missed full day breaks the streak and the calendar distinguishes missed,
   nav.activate('help', 0)
   const help = view.draw(nav.state)
   assert.match(help.announcement, /STREAK/i)
-  assert.match(help.announcement, /LOCAL DAY/i)
-  assert.match(help.announcement, /MISS A FULL/i)
+  assert.match(help.announcement, /ONE MISSED DAY A WEEK IS FORGIVEN/i)
+  assert.match(help.announcement, /A SECOND ONE RESETS IT/i)
 })
 
 test('best exit speeds, medals and preferences survive closing and reopening', () => {
@@ -262,8 +262,8 @@ test('sound off silences immediately and reduced motion removes shake and animat
   assert.ok(ui.controls.some(c => c.id === 'retry'))
   assert.ok(ui.controls.some(c => c.id === 'menu'))
   assert.ok(ui.controls.some(c => c.id === 'share'))
-  assert.match(ui.announcement, /GOLD/)
-  assert.match(ui.announcement, new RegExp(Math.round(dayCorner.speed) + ' km/h'))
+  assert.match(ui.announcement, /GOLD|PERFECT/)
+  assert.ok(ui.announcement.includes(dayCorner.speed.toFixed(2) + ' km/h'))
 })
 
 test('cancelling reset preserves all data, confirming restores fresh progress and initial settings', () => {

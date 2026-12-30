@@ -5,23 +5,24 @@ import {scenery,path} from './scene.js'
 // A fixed-scale map lets the camera scroll in whole pixels. Rotate the
 // world in portrait, leaving the signs, trees and instrument panel upright.
 const scale = 1.75
-function atlas(portrait,track) {
-  const width = portrait ? 460 : 720
-  const height = portrait ? 720 : 460
+function atlas(portrait,track,ox,oy) {
+  const width = (portrait ? 460 : 720)+2*ox
+  const height = (portrait ? 720 : 460)+2*oy
   const base=track.direction>0?320:140
   const project = (x,y) => portrait ?
-    [base-Math.round(y*scale),720-Math.round(x*scale)] :
-    [Math.round(x*scale),base-Math.round(y*scale)]
+    [ox+base-Math.round(y*scale),oy+720-Math.round(x*scale)] :
+    [ox+Math.round(x*scale),oy+base-Math.round(y*scale)]
   const world = (x,y) => portrait ?
-    [(720-y)/scale,(base-x)/scale] : [x/scale,(base-y)/scale]
+    [(720-y+oy)/scale,(base-x+ox)/scale] : [(x-ox)/scale,(base-y+oy)/scale]
   return {width,height,project,world,portrait,scale,track}
 }
 
-export function camera(portrait,car,reduced=false) {
-  const {x,y,tick,curb,track=course} = car
+// ox and oy centre the same framing on a larger screen.
+export function camera(portrait,car,reduced=false,ox=0,oy=0) {
+  const {x,y,tick,curb,bump,track=course} = car
   const right=track.direction<0
   const base=right?140:320
-  const shake = curb && !reduced ? [1,0,-1,0][Math.floor(tick/3)%4] : 0
+  const shake = (curb || bump) && !reduced ? [1,0,-1,0][Math.floor(tick/3)%4] : 0
   // Lead the car along each straight. Pan past the apex as it turns.
   const along = portrait ? 247 - (x-course.start)*0.48 : 35 + x*0.65
   const across = portrait ? (right?56:124) - 0.78*y : (right?51:109) - 0.52*y
@@ -29,8 +30,8 @@ export function camera(portrait,car,reduced=false) {
   const top = Math.round(portrait ? 720-scale*x-along : base-scale*y-across)
   return {
     left:left + (portrait ? shake : 0), top:top + (portrait ? 0 : shake),
-    x: Math.round(portrait ? across : along) - (portrait ? shake : 0),
-    y: Math.round(portrait ? along : across) - (portrait ? 0 : shake)
+    x: ox + Math.round(portrait ? across : along) - (portrait ? shake : 0),
+    y: oy + Math.round(portrait ? along : across) - (portrait ? 0 : shake)
   }
 }
 
@@ -146,14 +147,32 @@ function vehicle(p,portrait,cam,car,reduced) {
     p.pixel(cam.x+i,cam.y+j,c)
 }
 
-export function driving(p,portrait,track=course) {
-  const map=atlas(portrait,track)
+// Your best run so far, drawn as a see-through white car.
+function shadow(p,map,cam,car,trace) {
+  const at=car.tick/4, i=Math.floor(at)
+  if(i+1>=trace.length) return
+  const [[x,y],[x2,y2]]=[trace[i],trace[i+1]]
+  const [u,v]=map.project(x+(x2-x)*(at-i),y+(y2-y)*(at-i))
+  const angle=Math.atan2(y2-y,x2-x)+(map.portrait?Math.PI/2:0)
+  for(const [dx,dy] of frame(angle,0,false)) if((dx+dy)%2===0)
+    p.pixel(u-cam.left+dx,v-cam.top+dy,white)
+}
+
+function rain(p,tick) {
+  for(let i=0;i<p.width*p.height/2400;i++) {
+    const x=(i*97+tick)%p.width, y=(i*61+tick*(3+i%3))%p.height
+    p.line(x,y,x-1,y+4,white)
+  }
+}
+
+export function driving(p,portrait,track=course,ox=0,oy=0) {
+  const map=atlas(portrait,track,ox,oy)
   const bg=scenery(map)
   let line
-  return function drive(run,reference,coast,reduced=false) {
+  return function drive(run,reference,coast,reduced=false,ghost=null) {
     if(line!==reference) {
       if(line) bg.data.set(scenery(map).data)
-      path(bg,map,reference.trace,mint,true)
+      path(bg,map,(reference.best ?? reference).trace,mint,true)
       line=reference
     }
     let car=run.car
@@ -162,13 +181,21 @@ export function driving(p,portrait,track=course) {
       car={...car,x:car.x+d*Math.cos(car.heading),y:car.y+d*Math.sin(car.heading),
         tick:car.tick+Math.round(coast*HZ/1000)}
     }
-    const cam=camera(portrait,car,reduced)
+    const cam=camera(portrait,car,reduced,ox,oy)
+    // A car far off the course must not scroll past the edge of the map.
+    const left=Math.min(bg.width-p.width,Math.max(0,cam.left)), top=Math.min(bg.height-p.height,Math.max(0,cam.top))
+    cam.x+=cam.left-left
+    cam.y+=cam.top-top
+    cam.left=left
+    cam.top=top
     for(let y=0;y<p.height;y++) {
-      const start=(cam.top+y)*bg.width+cam.left
+      const start=(top+y)*bg.width+left
       p.data.set(bg.data.subarray(start,start+p.width),y*p.width)
     }
     tyres(p,map,cam,run.skids)
+    if(ghost) shadow(p,map,cam,car,ghost)
     vehicle(p,portrait,cam,car,reduced)
+    if(track.wet && !reduced) rain(p,car.tick)
     return cam
   }
 }

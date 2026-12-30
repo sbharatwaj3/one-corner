@@ -2,7 +2,7 @@
 // Run directly with node tests/play.js. No browser automation package is needed.
 import assert from 'node:assert/strict'
 import {HZ} from '../src/simulation.js'
-import {dailyCorner} from '../src/daily.js'
+import {dailyCorner,practiceCorner} from '../src/daily.js'
 import {cornerNumber} from '../src/navigation.js'
 
 class Control extends EventTarget {
@@ -58,10 +58,16 @@ function expect(label) {
   console.log(Math.round(now)+'ms',controls['[role=status]'].textContent)
 }
 
+// Free runs show how far away the next medal is.
+function settled() {
+  assert.match(buttons()[0]['aria-label'],/^TRY AGAIN \/ (UNLIMITED|(TOP|PERFECT|GOLD|SILVER|BRONZE) -\d\.\d\d)$/)
+  console.log(Math.round(now)+'ms',controls['[role=status]'].textContent)
+}
 expect('DAILY CORNER')
-assert.deepEqual(buttons().map(b=>b.dataset.id),['daily','practice','guide','stats','settings','help'])
+assert.deepEqual(buttons().map(b=>b.dataset.id),['daily','campaign','practice','guide','stats','settings','help'])
 advance(5000)
 expect('DAILY CORNER')
+tap('ArrowDown')
 tap('ArrowDown')
 tap('ArrowDown')
 assert.equal(document.activeElement,get('guide'))
@@ -72,7 +78,7 @@ assert.equal(document.activeElement,get('guide'))
 tap()
 expect('REPLAY LESSON')
 assert.equal(get('back')['aria-label'],'BACK')
-assert.match(controls['[role=status]'].textContent,/GOLD.*SILVER.*BRONZE.*No medal/)
+assert.match(controls['[role=status]'].textContent,/PERFECT.*GOLD.*SILVER.*BRONZE.*OFF ROAD/)
 tap('Escape')
 function learn(touch) {
   const press=()=>touch?pointer('pointerdown'):key('keydown')
@@ -89,7 +95,7 @@ function learn(touch) {
   release()
   advance(now+2000)
   expect('FREE PRACTICE')
-  assert.match(controls['[role=status]'].textContent,/Lesson complete.*120 KM/)
+  assert.match(controls['[role=status]'].textContent,/Lesson complete.*119\.87 KM/)
 }
 tap('ArrowUp')
 assert.equal(document.activeElement,get('practice'))
@@ -101,7 +107,7 @@ const random=Math.random
 Math.random=()=>1/2**32
 tap()
 Math.random=random
-const ref=dailyCorner(1)
+const ref=practiceCorner(undefined,0)
 expect('START RUN')
 assert.ok(controls['[role=status]'].textContent.includes(ref.track.name))
 assert.equal(lastFrame.length,320*180*4)
@@ -133,14 +139,15 @@ for (const [i,tick] of ref.inputs.entries()) {
 }
 key('keyup')
 advance(start+13000)
-expect('TRY AGAIN / UNLIMITED')
+settled()
 assert.match(controls['[role=status]'].textContent,/GOLD/)
 innerWidth=390
 innerHeight=844
 window.fire('resize')
-assert.equal(lastFrame.length,180*320*4)
+// 390 x 844 fits a 2x picture, 196 x 422 once it reaches every edge.
+assert.equal(lastFrame.length,196*422*4)
 click('retry')
-advance(now+3000)
+advance(now+1000)
 expect('HOLD TO BRAKE')
 const [brake,turn,gas]=ref.inputs
 const pausedStart=now+3000
@@ -166,12 +173,12 @@ pointer('pointerdown')
 pointer('pointerup')
 expect('FULL THROTTLE')
 advance(pausedStart+13000)
-expect('TRY AGAIN / UNLIMITED')
+settled()
 assert.match(controls['[role=status]'].textContent,/SILVER|BRONZE/)
 key('keydown')
 key('keyup')
 advance(now+18000)
-expect('TRY AGAIN / UNLIMITED')
+settled()
 assert.match(controls['[role=status]'].textContent,/RAN WIDE/)
 
 // Hold the throttle through the stripe. Repeats and the eventual release
@@ -179,7 +186,7 @@ assert.match(controls['[role=status]'].textContent,/RAN WIDE/)
 for(const touch of [true,false]) {
   const press=()=>touch?pointer('pointerdown'):key('keydown')
   const release=()=>touch?pointer('pointerup'):key('keyup')
-  const origin=now+3000
+  const origin=now+1000
   if(touch) click('retry')
   else tap()
   advance(origin)
@@ -195,11 +202,11 @@ for(const touch of [true,false]) {
   expect('SHOW RESULT')
   if(touch) click('skip')
   else tap()
-  expect('TRY AGAIN / UNLIMITED')
+  settled()
   assert.match(controls['[role=status]'].textContent,/GOLD/)
-  const settled=lastFrame.slice()
+  const still=lastFrame.slice()
   advance(now+1600)
-  assert.deepEqual(lastFrame,settled)
+  assert.deepEqual(lastFrame,still)
 }
 
 controls.canvas.fire('pointerdown',{isPrimary:true,pointerId:3,clientX:40,clientY:130})
@@ -241,7 +248,7 @@ click('restart')
 advance(now+3000)
 tap('Escape')
 expect('RESUME')
-tap('Escape')
+tap()
 advance(now+3000)
 const origin=now
 for(const [i,tick] of daily.inputs.entries()) {
@@ -257,8 +264,8 @@ let copied
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async line=>{copied=line}}})
 click('share')
 await Promise.resolve()
-assert.match(copied,/Daily #\d+.*try 2\/3.*GOLD/)
-assert.ok(copied.endsWith(Math.round(daily.speed)+' km/h'))
+assert.match(copied,/Daily #\d+.*try 2\/3.*(GOLD|PERFECT)/)
+assert.ok(copied.endsWith(daily.speed.toFixed(2)+' km/h'))
 assert.ok(copied.includes(daily.track.name))
 console.log(copied)
 assert.equal(get('share')['aria-label'],'SHARE / COPIED')
@@ -274,10 +281,10 @@ click('retry')
 advance(now+19000)
 expect('TRY AGAIN / 0 LEFT')
 assert.ok(get('retry').disabled)
-assert.match(controls['[role=status]'].textContent,/Best.*KM\/H/)
+assert.match(controls['[role=status]'].textContent,/Best\. \d+\.\d\d S \/ \d+\.\d\d/)
 tap('Escape')
 expect('PRACTICE')
-assert.match(controls['[role=status]'].textContent,/Best finish.*GOLD/)
+assert.match(controls['[role=status]'].textContent,/Best finish.*(GOLD|PERFECT)/)
 click('menu')
 click('daily')
 expect('PRACTICE')
@@ -306,7 +313,7 @@ expect('START RUN')
 click('back')
 click('daily')
 expect('PRACTICE')
-assert.match(controls['[role=status]'].textContent,/Best finish.*GOLD/)
+assert.match(controls['[role=status]'].textContent,/Best finish.*(GOLD|PERFECT)/)
 
 // Exercise the browser's asynchronous module entry point in-process.
 // Hold its response until after the player has asked to see the map.

@@ -1,10 +1,13 @@
-import { HZ, createCar, act, step } from './simulation.js'
+import { HZ, createCar, act, step, replay } from './simulation.js'
 
 // Both animation frames and input events advance the same wall clock.
 // Never round a frame duration, or long runs will drift between displays.
 export class Run {
-  constructor(now,track) {
+  // Presses before the ready tick are strays, such as a second click on Start.
+  constructor(now,track,ready=0) {
     this.origin = now
+    this.ready = ready
+    this.early = -Infinity
     this.car = createCar(track)
     this.trace = []
     this.skids = []
@@ -17,6 +20,8 @@ export class Run {
   advanceTo(target) {
     while (!this.car.result && this.car.tick < target) {
       const car = this.car
+      // Once nothing can save the run, show the start of the miss and end it.
+      if (this.lost && (car.offTime > 0.4 || car.tick - car.inputs.at(-1) > 2.5*HZ)) target = Infinity
       if (car.tick % 4 === 0) {
         this.trace.push([car.x, car.y])
         if (car.slip > 0.14 && !car.dirt) {
@@ -33,8 +38,21 @@ export class Run {
 
   input(now, action) {
     this.advance(now)
-    return act(this.car, action)
+    const {car} = this
+    if (action === 'down' && !car.inputs.length && car.tick < this.ready) {
+      this.early = car.tick
+      return false
+    }
+    if (!act(car, action)) return false
+    if (car.inputs.length > 1) this.lost = hopeless(car)
+    return true
   }
+}
+
+// Would any throttle point from here still reach the finish?
+function hopeless({inputs,tick,track}) {
+  const waits = inputs.length === 3 ? [] : Array.from({length:21},(_,i)=>tick+30*i)
+  return ![Infinity,...waits].some(gas=>replay([...inputs,gas],undefined,track).reason === 'finish')
 }
 
 // Each accepted action starts a fresh segment of wall time. The last

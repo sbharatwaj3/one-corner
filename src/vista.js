@@ -1,9 +1,12 @@
 import { ink, white, tar, pine, grass, gold, red } from './pixels.js'
 
 // The title view looks down the pass from behind the same amber car.
-export function vista(p) {
-  const tall=p.width===180
-  const ox=p.width-180,oy=tall?-21:0
+// It fills the whole screen: the art keeps to the right-hand edge, and the
+// sky, hills and road carry on past it. The menu page p sits on top.
+export function vista(page) {
+  const p=page.full ?? page
+  const tall=page.width===180
+  const ox=p.width-180,oy=tall?page.oy-21:p.height-180
   const box=(x,y,w,h,c)=>p.box(x+ox,y+oy,w,h,c)
   const line=(x,y,u,v,c)=>p.line(x+ox,y+oy,u+ox,v+oy,c)
   function shape(color,...points) {
@@ -24,14 +27,9 @@ export function vista(p) {
     return Math.floor(seed*n/2147483647)
   }
   p.data.fill(gold)
-  box(0,0,180,18,red)
+  p.box(0,0,p.width,oy+18,red)
   for(const [x,y,w] of [[41,17,55],[85,18,29],[148,19,30],[0,22,71],[32,23,45],[39,27,16]]) box(x,y,w,1,red)
   const sy=tall?43:37
-  for(let i=-23;i<=23;i++) {
-    const r=Math.round(Math.sqrt(540-i*i))
-    if(i===6 || i===13 || i===14 || i===19 || i===20) continue
-    box(115-r,sy+i,2*r,1,white)
-  }
   for(const [x,y,w] of [[68,30,18],[56,32,39],[147,42,22],[129,44,51],[82,51,21]]) box(x,y,w,1,white)
   shape(tar,0,58,35,50,63,38,78,51,84,49,101,62,109,58,115,62,132,50,138,52,164,34,180,49,180,95,0,95)
   shape(white,48,45,63,38,78,51,66,46,68,50,60,43,54,47,56,44)
@@ -61,13 +59,28 @@ export function vista(p) {
     box(x+2,y+1,2,1,ink)
     box(x+4,y,2,1,ink)
   }
-  box(0,90,180,90,grass)
-  shape(ink,0,93,108,89,180,94,180,180,0,180)
-  shape(tar,80,87,129,87,180,100,180,180,0,180,0,100)
+  // Reflect the hills and trees past the left edge, then add the one sun.
+  for(let y=0;y<oy+90;y++) for(let x=0;x<ox;x++) {
+    const far=(ox-1-x)%360
+    p.data[y*p.width+x]=p.data[y*p.width+ox+(far<180?far:359-far)]
+  }
+  for(let i=-23;i<=23;i++) {
+    const r=Math.round(Math.sqrt(540-i*i))
+    if(i===6 || i===13 || i===14 || i===19 || i===20) continue
+    for(let x=115-r;x<115+r;x++) {
+      const at=(sy+i+oy)*p.width+x+ox
+      if(p.data[at]===gold || p.data[at]===red) p.data[at]=white
+    }
+  }
+  // The road runs on to the left at the same slopes.
+  const L=-ox
+  p.box(0,oy+90,p.width,p.height,grass)
+  shape(ink,L,93-L/27,108,89,180,94,180,180,L,180)
+  shape(tar,80,87,129,87,180,100,180,180,L,180,L,100-L*0.1625)
   shape(white,128,87,134,87,180,97,180,100)
-  shape(white,0,101,70,87,83,87,0,104)
-  for(let i=0;i<90;i++) {
-    const x=rand(180),y=95+rand(85)
+  shape(white,L,101-L*0.2,70,87,83,87,L,104-L*0.205)
+  for(let i=0;i<Math.round(p.width/2);i++) {
+    const x=180-rand(p.width),y=95+rand(85)
     box(x,y,1+rand(4),1,ink)
   }
   // Guardrail, direction signs and the striped outside curb.
@@ -79,8 +92,8 @@ export function vista(p) {
     box(x-7,y-5,15,11,ink)
     for(let j=-3;j<=3;j++) for(const k of [-5,1]) box(x+k+Math.abs(j),y+j,3,1,gold)
   }
-  shape(ink,180,117,180,180,0,180,0,171)
-  shape(white,180,119,180,130,38,180,0,180,0,173)
+  shape(ink,180,117,180,180,-30,180)
+  shape(white,180,119,180,130,38,180,-23,180)
   for(let i=0;i<5;i++) {
     const x=180-i*44,y=119+13*i
     shape(red,x,y,x+4,y+10+2*i,x-17,y+18+2*i,x-22,y+7)
@@ -91,13 +104,14 @@ export function vista(p) {
   }
   coupe(box,shape,tall?0:5,tall?-12:0)
   if(tall) {
-    p.box(0,116,180,204,ink)
-    p.box(0,116,180,2,gold)
-  } else for(let y=0;y<180;y++) {
-    const width=200-Math.floor(Math.min(y,105)*0.4+Math.max(0,y-105)*0.1)
+    page.bleed(0,116,180,204,ink)
+    page.bleed(0,116,180,2,gold)
+  } else for(let y=0;y<p.height;y++) {
+    const row=y-page.oy
+    const width=page.ox+200-Math.floor(Math.min(row,105)*0.4+Math.max(0,row-105)*0.1)
     p.box(0,y,width,1,ink)
     p.box(width,y,3,1,gold)
-    p.box(width+4,y,2,1,ink)
+    p.box(width+3,y,3,1,ink)
   }
 }
 

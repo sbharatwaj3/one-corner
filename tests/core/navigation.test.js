@@ -107,8 +107,8 @@ test('muted reduced-motion runs skip the reveal, stay silent and report actual r
   tick(13000)
   assert.equal(state.screen,'result')
   assert.equal(state.stats.best,ref.speed)
-  assert.equal(state.stats.GOLD,1)
-  assert.match(resultLine(state),/Practice.*9\.59 s.*GOLD.*120 km\/h/)
+  assert.equal(state.stats.GOLD+state.stats.PERFECT,1)
+  assert.match(resultLine(state),/Practice.*\d+\.\d\d s.*(GOLD|PERFECT).*\+\d\.\d\d s to perfect.*\d+\.\d\d km\/h/)
   assert.ok(calls.every(id=>id==='pause'))
   for(const tall of [true,false]) {
     const view=display(tall)

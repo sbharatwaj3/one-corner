@@ -7,7 +7,7 @@ import { Run } from '../../src/run.js'
 const ref = findReference()
 const [brake, turn, gas] = ref.inputs
 
-test('the reference crosses the finish cleanly in 9–11 seconds and replays for gold', () => {
+test('the reference crosses the finish cleanly in 9–11 seconds and replays for Perfect', () => {
   assert.equal(HZ, 120)
   const run = new Run(0)
   run.input(brake * 1000/HZ, 'down')
@@ -21,7 +21,7 @@ test('the reference crosses the finish cleanly in 9–11 seconds and replays for
   assert.equal(car.offTime, 0)
   assert.ok(ref.time >= 9 && ref.time <= 11)
   assert.ok(Math.abs(car.result.time-ref.time) <= DT)
-  assert.equal(compare(car.result,ref).medal,'GOLD')
+  assert.equal(compare(car.result,ref).medal,'PERFECT')
 })
 
 test('a late brake understeers, extra braking costs time even with a fast exit', () => {

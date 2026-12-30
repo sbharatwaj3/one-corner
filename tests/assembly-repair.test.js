@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { compare } from '../src/reference.js'
-import { dailyCorner } from '../src/daily.js'
+import { dailyCorner, practiceCorner } from '../src/daily.js'
 import { display } from '../src/ui.js'
 import { Run } from '../src/run.js'
 import { act, HZ } from '../src/simulation.js'
@@ -78,7 +78,7 @@ test('arrow keys do not steal focus from driving controls during race or lesson'
   assert.equal(game.focused(), 'daily')
   game.down('ArrowDown')
   game.up('ArrowDown')
-  assert.equal(game.focused(), 'practice')
+  assert.equal(game.focused(), 'campaign')
 
   // First practice entry opens the lesson.
   game.click('practice')
@@ -88,6 +88,8 @@ test('arrow keys do not steal focus from driving controls during race or lesson'
     game.up(arrow)
     assert.equal(game.focused(), 'drive', arrow + ' moved focus during lesson')
   }
+  t.mock.method(Math, 'random', () => 0)
+  const [brake] = practiceCorner(undefined, 0).inputs
   game.click('skipLesson')
   game.click('start')
   game.wait(3100)
@@ -100,6 +102,11 @@ test('arrow keys do not steal focus from driving controls during race or lesson'
     assert.equal(game.focused(), 'drive', arrow + ' moved focus during race')
   }
 
+  // A press long before the braking zone does nothing.
+  game.down('Space')
+  assert.equal(game.buttons()[0]['aria-label'], 'HOLD TO BRAKE')
+  game.up('Space')
+  game.wait(1000 * brake / HZ - 400)
   game.down('Space')
   assert.equal(game.buttons()[0]['aria-label'], 'RELEASE TO TURN')
   // Pressing and releasing an arrow key while holding Space keeps braking active.
@@ -125,16 +132,17 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
     inputs: [3 * HZ, 3.5 * HZ + 12, 8 * HZ]
   })
   const cases = [
-    [10.150, 'GOLD', '+0.15 S'],
-    [10.153, 'GOLD', '+0.15 S'],
-    [10.154, 'GOLD', '+0.15 S'],
-    [10.156, 'SILVER', '+0.16 S'],
-    [10.353, 'SILVER', '+0.35 S'],
-    [10.356, 'BRONZE', '+0.36 S'],
-    [10.903, 'BRONZE', '+0.90 S'],
-    [10.906, null, '+0.91 S'],
-    [9.997, 'GOLD', '+0.00 S'],
-    [9.976, 'GOLD', '-0.02 S']
+    [10.024, 'PERFECT', '+0.02 S'],
+    [10.026, 'GOLD', '+0.03 S'],
+    [10.200, 'GOLD', '+0.20 S'],
+    [10.204, 'GOLD', '+0.20 S'],
+    [10.206, 'SILVER', '+0.21 S'],
+    [10.403, 'SILVER', '+0.40 S'],
+    [10.406, 'BRONZE', '+0.41 S'],
+    [10.953, 'BRONZE', '+0.95 S'],
+    [10.956, null, '+0.96 S'],
+    [9.997, 'PERFECT', '+0.00 S'],
+    [9.976, 'PERFECT', '-0.02 S']
   ]
   for (const [time, expectedMedal, expectedLabel] of cases) {
     const result = finish(time)
@@ -156,10 +164,10 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
     assert.ok(viewShowsText(view, expectedLabel), 'expected display to show ' + expectedLabel + ' for time ' + time)
   }
 
-  // Verify the daily #363 scenario matches the displayed +0.15 S Gold cutoff.
+  // Verify the daily #363 scenario matches the displayed +0.20 S Gold cutoff.
   const dailyRef = dailyCorner(363)
   const run = new Run(0, dailyRef.track)
-  const late = [2, 14, 14]
+  const late = [0, 9, 9]
   dailyRef.inputs.forEach((tick, i) => {
     run.advanceTo(tick + late[i])
     act(run.car, i === 1 ? 'up' : 'down')
@@ -177,7 +185,7 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
     reduced: true,
     screen: 'result'
   })
-  assert.ok(viewShowsText(view, '+0.15 S'))
+  assert.ok(viewShowsText(view, '+0.20 S'))
   assert.ok(announcement.startsWith('GOLD'), announcement)
   assert.doesNotMatch(announcement, /BRAKE FOR LESS TIME/)
 })
@@ -219,4 +227,61 @@ test('.gitattributes preserves CRLF for Windows launchers and LF for POSIX launc
 
   const sh = await readFile(new URL('bin/onecorner', root), 'utf8')
   assert.equal(sh.includes('\r'), false, 'bin/onecorner must use LF line endings only')
+})
+
+test('R retries, hover moves the highlight, and an unexpected error returns to a working menu', async t => {
+  const game = await openGame(t)
+  t.mock.method(Math, 'random', () => 0)
+  game.buttons().find(b => b.dataset.id === 'stats').fire('pointerenter', { pointerType: 'mouse' })
+  assert.equal(game.focused(), 'stats')
+  game.click('practice')
+  game.click('skipLesson')
+  game.click('start')
+  game.wait(19000)
+  assert.equal(game.buttons()[0].dataset.id, 'retry')
+  game.down('KeyR')
+  game.up('KeyR')
+  assert.match(game.status(), /Starting 1/)
+  game.wait(1100)
+  assert.equal(game.focused(), 'drive')
+  // R restarts a free run, but never throws away a daily try.
+  game.down('KeyR')
+  game.up('KeyR')
+  assert.match(game.status(), /Starting 1/)
+  game.down('Escape')
+  game.up('Escape')
+  game.down('Escape')
+  game.up('Escape')
+  game.click('back')
+  game.click('daily')
+  game.click('start')
+  game.wait(3500)
+  game.down('KeyR')
+  game.up('KeyR')
+  assert.equal(game.focused(), 'drive')
+
+  // With reduced motion, a tap just as a run ends must not press a button.
+  game.down('Escape')
+  game.up('Escape')
+  game.click('menu')
+  game.click('settings')
+  game.click('motion')
+  game.click('back')
+  game.click('practice')
+  game.click('start')
+  game.wait(3000)
+  while (game.focused() === 'drive') game.wait(20)
+  game.down('Space')
+  game.up('Space')
+  assert.equal(game.focused(), 'retry')
+  game.wait(700)
+  game.down('Space')
+  game.up('Space')
+  assert.match(game.status(), /Starting 1/)
+
+  window.dispatchEvent(new Event('error'))
+  assert.equal(game.focused(), 'daily')
+  game.wait(500)
+  game.click('daily')
+  assert.match(game.status(), /TRY 2 OF 3/)
 })

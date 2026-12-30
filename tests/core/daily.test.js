@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dailyCorner} from '../../src/daily.js'
+import {readFileSync} from 'node:fs'
+import {dailyCorner,weekly} from '../../src/daily.js'
 import {dailyCorner as regenerate} from '../../src/daily.js?restart'
 import {HZ,replay} from '../../src/simulation.js'
 import {compare,findReference} from '../../src/reference.js'
@@ -8,11 +9,12 @@ import {cornerNumber,navigation} from '../../src/navigation.js'
 import {dailyBook} from '../../src/records.js'
 import {display} from '../../src/ui.js'
 
-test('a year of reproducible, playable daily corners and independent timing errors',t=>{
+test('the original calendar keeps every corner, and timing errors still cost medals',t=>{
   const layouts=new Set(), turns=new Set()
   const scores=[0,0,0], gold=[0,0,0], bronze=[0,0,0]
   let fastest=Infinity,slowest=0
-  for(let day=1;day<=365;day++) {
+  const frozen=JSON.parse(readFileSync(new URL('../fixtures/days-2026.json',import.meta.url)))
+  for(let day=1;day<weekly;day++) {
     const number=cornerNumber(new Date(2026,0,day,12))
     assert.equal(number,day)
     const ref=dailyCorner(number)
@@ -20,6 +22,7 @@ test('a year of reproducible, playable daily corners and independent timing erro
     assert.deepEqual(fresh,ref)
     assert.equal(ref.number,number)
     const {track}=ref
+    assert.deepEqual([track.name,track.degrees,track.radius,track.approach,track.exit,track.direction,...ref.inputs],frozen[day-1])
     const {direction,degrees,radius,approach,exit}=track
     layouts.add([direction,degrees,radius,approach,exit].join('/'))
     turns.add(direction)
@@ -29,7 +32,7 @@ test('a year of reproducible, playable daily corners and independent timing erro
     const run=play(ref.inputs)
     assert.equal(run.time,ref.time)
     assert.equal(run.reason,'finish')
-    assert.equal(compare(run,ref).medal,'GOLD')
+    assert.match(compare(run,ref).medal,/GOLD|PERFECT/)
     assert.equal(play([]).reason,'wide')
     for(const inputs of [[],[ref.inputs[1],ref.inputs[1],ref.inputs[2]]])
       assert.equal(compare(play(inputs),ref).medal,null)
@@ -39,14 +42,14 @@ test('a year of reproducible, playable daily corners and independent timing erro
       for(let mask=0;mask<8;mask++) {
         const perturbed=ref.inputs.map((n,i)=>n+(mask&(1<<i)?delta:-delta))
         const {medal}=compare(play(perturbed),ref)
-        scores[j]+=({GOLD:3,SILVER:2,BRONZE:1})[medal]||0
-        if(medal==='GOLD') gold[j]++
+        scores[j]+=({PERFECT:3,GOLD:3,SILVER:2,BRONZE:1})[medal]||0
+        if(medal==='GOLD' || medal==='PERFECT') gold[j]++
         if(medal==='BRONZE') bronze[j]++
       }
     }
   }
   t.diagnostic(JSON.stringify({layouts:layouts.size,fastest,slowest,scores,gold,bronze}))
-  assert.equal(layouts.size,365)
+  assert.equal(layouts.size,364)
   assert.equal(turns.size,2)
   assert.ok(fastest>=9 && slowest<=11)
   assert.ok(scores[0]>scores[1] && scores[1]>scores[2])
@@ -115,7 +118,7 @@ test('best persists on crossing before reveal, including across a later miss and
   finish(first)
   assert.equal(first.state.reveal,0)
   const second=open(store)
-  assert.equal(second.state.best.medal,'GOLD')
+  assert.match(second.state.best.medal,/GOLD|PERFECT/)
   start(second)
   second.tick(18000)
   const last=open(store)
@@ -209,7 +212,7 @@ test('running out of space preserves previously spent tries and the current sess
   nav.activate('menu')
   nav.activate('daily')
   assert.equal(nav.state.used,2)
-  assert.equal(nav.state.best.medal,'GOLD')
+  assert.match(nav.state.best.medal,/GOLD|PERFECT/)
   assert.equal(open(store).state.used,1)
 })
 

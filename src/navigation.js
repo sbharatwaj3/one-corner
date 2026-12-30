@@ -1,28 +1,40 @@
 import { Run, Lesson } from './run.js'
-import { compare } from './reference.js'
+import { compare, signed } from './reference.js'
 import { impact, revealDuration } from './ui.js'
-import { dailyCorner, practiceCorner, cornerNumber } from './daily.js'
-import { dailyBook, bestFinish } from './records.js'
+import { dailyCorner, practiceCorner, campaignCorner, cornerNumber } from './daily.js'
+import { dailyBook, bestFinish, stars } from './records.js'
+import { rounds, needed } from './campaign.js'
+import { HZ, replay } from './simulation.js'
 
 export {cornerNumber}
-const session=()=>({runs:0, finishes:0, best:0, GOLD:0, SILVER:0, BRONZE:0})
+const session=()=>({runs:0, finishes:0, best:0, PERFECT:0, GOLD:0, SILVER:0, BRONZE:0})
 
 export function resultLine(state) {
   const r=state.run.car.result
-  const {medal}=compare(r,state.reference)
-  const mode=state.daily?'Daily #'+state.number+' (try '+state.attempt+'/3)':'Practice'
-  const result=r.reason==='finish' ? (medal || 'No medal')+' / '+Math.round(r.speed)+' km/h' :
+  const {gap,medal}=compare(r,state.reference)
+  const mode=state.daily?'Daily #'+state.number+' (try '+state.attempt+'/3)':
+    state.round?'Campaign round '+state.round:'Practice'
+  const result=r.reason==='finish' ? (medal || 'No medal')+' / '+signed(gap)+' s to perfect / '+r.speed.toFixed(2)+' km/h' :
     'DNF / '+({wide:'ran wide',inside:'cut inside',stopped:'stopped',timeout:'time up'})[r.reason]
   return 'One Corner / '+mode+' / '+state.reference.track.name+' / '+r.time.toFixed(2)+' s / '+result
+}
+
+// Drive a saved run again, one point every 4 ticks, to race against it.
+function ghostOf(best,track) {
+  const {inputs}=best || {}
+  if(!Array.isArray(inputs) || inputs.length!==3 || !inputs.every(Number.isSafeInteger)) return null
+  const trace=[]
+  replay(inputs,trace,track)
+  return trace
 }
 
 export function navigation(reference,audio,notify,today=()=>new Date(),book=dailyBook(),prepare=dailyCorner) {
   const state={
     screen:'title', reference, run:null, number:cornerNumber(today()), used:0,
-    daily:false, stats:session(), ...book.settings(),
+    daily:false, round:0, stats:session(), ...book.settings(),
     reveal:revealDuration, learned:book.lessonComplete()
   }
-  let goAt, stoppedAt, crossedAt, held, returnFocus, countdownFocus, blurred, remaining
+  let goAt, stoppedAt, crossedAt, held, returnFocus, countdownFocus, blurred, remaining, afterLesson
   function storageStatus() {
     state.temporary=book.temporary
     state.damaged=book.damaged
@@ -33,6 +45,32 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     storageStatus()
   }
   updateRecord()
+  function loadCampaign() {
+    state.results=book.campaign()
+    state.stars=Object.values(state.results).reduce((sum,r)=>sum+stars(r),0)
+    state.damaged=book.damaged
+  }
+  function campaign(focus) {
+    audio.pause()
+    refreshDate()
+    loadCampaign()
+    state.run=null
+    state.daily=false
+    // Offer the first open round without a full set of stars.
+    const open=rounds.map((_,i)=>i+1).filter(n=>needed(n)<=state.stars)
+    const next=open.find(n=>!state.results[n]) || open.find(n=>stars(state.results[n])<3) || 1
+    show('campaign',focus || 'round'+next)
+  }
+  function round(number) {
+    loadCampaign()
+    if(!rounds[number-1] || needed(number)>state.stars) return
+    state.daily=false
+    state.round=number
+    state.reference=campaignCorner(number)
+    state.rival=state.results[number]
+    state.run=null
+    show('preview','start')
+  }
   function loadStats() {
     state.records=book.history(state.number)
     state.selected=state.number
@@ -54,6 +92,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function show(screen,focus) {
     held=null
     state.early=false
+    if(screen!=='title') state.rescued=false
     state.screen=screen
     notify(focus)
   }
@@ -71,9 +110,12 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     show('title',focus)
   }
   let lastPractice=reference.track
-  function lesson(now) {
+  function lesson(now,after='practice') {
     refreshDate()
+    afterLesson=after
+    state.after=after
     state.daily=false
+    state.round=0
     state.regrip=false
     state.reference=reference
     state.run=new Lesson(now,reference)
@@ -84,6 +126,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     audio.pause()
     refreshDate()
     state.daily=false
+    state.round=0
+    state.rival=null
     state.reference=practiceCorner(lastPractice)
     lastPractice=state.reference.track
     state.run=null
@@ -92,6 +136,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function dailyPreview() {
     refreshDate()
     state.daily=true
+    state.round=0
     state.run=null
     updateRecord()
     if(state.used>=3) return completed()
@@ -114,19 +159,21 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       }
     })
   }
-  function countdown(now,resume=false,focus) {
+  function countdown(now,resume=false,focus,quick=false) {
     if(!resume) {
       if(state.daily && state.used>=3) return
       state.run=null
     }
     if(state.sound) audio.start()
-    goAt=now+3000
+    // Another go at an unlimited corner should be nearly instant.
+    state.count=quick && !state.daily?1:3
+    goAt=now+state.count*1000
     countdownFocus=focus
-    state.count=3
     show('countdown')
   }
   function finish(now,quiet=false) {
     state.copied=false
+    state.opened=0
     const result=state.run.car.result
     if(state.run instanceof Lesson) {
       book.completeLesson()
@@ -136,9 +183,26 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       return show('lessonDone')
     }
     const {medal}=compare(result,state.reference)
+    const scored={...result,medal}
+    // Keep the mark this run had to beat, then see whether it did.
+    state.mark=state.daily?state.best:state.rival
+    state.record=result.reason==='finish' && bestFinish([state.mark,scored])===scored
+    if(!state.daily) {
+      if(state.record) state.rival=scored
+      if(state.round && state.record) {
+        book.finishRound(state.round,scored)
+        storageStatus()
+      }
+      if(state.round) {
+        const before=state.stars
+        loadCampaign()
+        const open=rounds.findIndex((_,i)=>needed(i+1)>before && needed(i+1)<=state.stars)
+        state.opened=open+1
+      }
+    }
     if(state.daily) {
       const slots=book.read(state.number)
-      slots[state.attempt-1]={...result,medal,attempt:state.attempt}
+      slots[state.attempt-1]={...scored,attempt:state.attempt}
       book.write(state.number,slots)
       updateRecord(slots)
       clock()
@@ -192,41 +256,58 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     returnFocus=focus
     show('help')
   }
+  // Step out of a run: back to its map, or home from a daily or a lesson.
+  function leave() {
+    const guided=state.run instanceof Lesson
+    if(guided) return menu(afterLesson)
+    if(state.daily) return menu('daily')
+    audio.pause()
+    state.run=null
+    show('preview','start')
+  }
+  function learned() {
+    if(afterLesson==='campaign') campaign()
+    else practice()
+  }
   function back(now) {
     switch(state.screen) {
       case 'lesson':
       case 'race':
       case 'countdown': pause(now); break
-      case 'paused': countdown(now,!!state.run); break
+      case 'paused': leave(); break
       case 'help': help(now); break
       case 'share': show('result','share'); break
       case 'result':
-        if(!state.daily) {
-          audio.pause()
-          state.run=null
-          return show('preview')
-        }
+        if(!state.daily) return leave()
         if(state.used>=3) return completed()
         menu('daily'); break
-      case 'lessonDone': practice(); break
+      case 'lessonDone': learned(); break
       case 'reset': show('settings','reset'); break
+      case 'preview':
+        if(state.round) return campaign('round'+state.round)
+      // falls through
       case 'complete':
-      case 'loading':
-      case 'preview': menu(state.daily?'daily':'practice'); break
+      case 'loading': menu(state.daily?'daily':'practice'); break
+      case 'campaign':
       case 'guide':
       case 'stats':
       case 'settings': menu(state.screen)
     }
   }
   function activate(id,now=0,focus) {
+    if(/^round\d+$/.test(id)) return round(Number(id.slice(5)))
     switch(id) {
       case 'help': help(now,focus); break
       case 'back': back(now); break
       case 'daily': dailyPreview(); break
       case 'practice': return state.learned?practice():lesson(now)
+      case 'campaign': return state.learned?campaign():lesson(now,'campaign')
+      case 'rounds': campaign('round'+state.round); break
+      case 'next': round(state.round+1); break
       case 'lesson': lesson(now); break
-      case 'skipLesson':
-      case 'free':
+      case 'skipLesson': state.learned=true // Do not offer it again until the next visit.
+      // falls through
+      case 'free': learned(); break
       case 'new': practice(); break
       case 'stats':
         refreshDate()
@@ -264,15 +345,15 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         state.resetNotice=book.reset()?'DATA RESET':'SESSION RESET ONLY'
         Object.assign(state,book.settings(),{
           number:cornerNumber(today()),learned:false,stats:session(),records:undefined,
-          attempt:0,daily:false,reference,run:null
+          attempt:0,daily:false,round:0,rival:null,results:{},stars:0,reference,run:null
         })
         lastPractice=reference.track
         updateRecord()
         show('settings','back')
         break
-      case 'restart': return state.run instanceof Lesson?lesson(now):countdown(now)
-      case 'start':
-      case 'retry': countdown(now); break
+      case 'restart': return state.run instanceof Lesson?lesson(now,afterLesson):countdown(now,false,undefined,true)
+      case 'start': countdown(now); break
+      case 'retry': countdown(now,false,undefined,true); break
       case 'pause': pause(now); break
       case 'resume': countdown(now,!!state.run); break
       case 'menu': menu(); break
@@ -316,7 +397,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       if(held!==source) return
       held=null
     }
-    state.run.input(now,down?'down':'up')
+    const accepted=state.run.input(now,down?'down':'up')
+    state.early=down && !accepted && !state.run.car.inputs.length
     if(state.run.car.result) finish(now)
     else notify()
   }
@@ -358,7 +440,9 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
           book.write(state.number,slots)
           updateRecord(slots)
         }
-        state.run=new Run(goAt,state.reference.track)
+        const {track,inputs}=state.reference
+        state.run=new Run(goAt,track,inputs[0]-HZ)
+        state.ghost=ghostOf(state.daily?state.best:state.rival,track)
       }
       state.regrip=state.run.car.inputs.length===1
       show(state.run instanceof Lesson?'lesson':'race',countdownFocus)
@@ -391,5 +475,11 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     blurred=true
     pause(now)
   }
-  return {state,activate,input,tick,blur}
+  // Something unexpected failed. Never leave the player on a dead screen.
+  function rescue() {
+    menu()
+    state.rescued=true
+    notify()
+  }
+  return {state,activate,input,tick,blur,rescue}
 }

@@ -3,6 +3,7 @@ import { findReference } from './reference.js'
 import { display } from './ui.js'
 import { sound } from './sound.js'
 import { navigation, resultLine } from './navigation.js'
+import { towards } from './arrows.js'
 import { dailyCorner } from './daily.js'
 
 const main=document.querySelector('main')
@@ -35,24 +36,36 @@ function prepare(number) {
 }
 const nav=navigation(findReference(),audio,paint,undefined,undefined,prepare)
 const {state}=nav
-let view, frame, pixels, buttons=[], previous, lastScreen
+let view, frame, pixels, buttons=[], previous, lastScreen, shownAt=0
 const keys=new Set()
 const focused=()=>document.activeElement?.dataset?.id
-const focus=button=>button?.focus({preventScroll:true})
+// The canvas draws the highlight, so it has to know what has focus.
+function focus(button) {
+  if(!button) return
+  if(button.dataset?.id) state.focus=button.dataset.id
+  button.focus({preventScroll:true})
+}
 
 function resize() {
+  // Use the largest whole-pixel scale that fits the menus, then draw as
+  // many extra pixels as it takes to reach every edge of the window.
   const portrait=innerHeight>innerWidth
-  if (!view || portrait !== (view.p.height>view.p.width)) view=display(portrait)
-  const {width,height}=view.p
+  const ratio=devicePixelRatio
+  const wide=innerWidth*ratio,high=innerHeight*ratio
+  const fit=Math.min(wide/(portrait?180:320),high/(portrait?320:180))
+  const scale=fit>=1?Math.floor(fit):fit || 1
+  const even=(n,least)=>Math.max(least,2*Math.ceil(n/scale/2-1e-6))
+  const width=even(wide,portrait?180:320),height=even(high,portrait?320:180)
+  if (!view || view.portrait!==portrait || view.p.width!==width || view.p.height!==height)
+    view={...display(portrait,width,height),portrait}
   canvas.width=width
   canvas.height=height
   frame=ctx.createImageData(width,height)
   pixels=new Uint32Array(frame.data.buffer)
-  const ratio=devicePixelRatio
-  const fit=Math.min(innerWidth/width,innerHeight/height)*ratio
-  const scale=(fit>=1?Math.floor(fit):fit)/ratio
-  main.style.width=width*scale+'px'
-  main.style.height=height*scale+'px'
+  main.style.width=width*scale/ratio+'px'
+  main.style.height=height*scale/ratio+'px'
+  main.style.left=Math.floor((wide-width*scale)/2)/ratio+'px'
+  main.style.top=Math.floor((high-height*scale)/2)/ratio+'px'
   paint(undefined,true)
 }
 
@@ -110,6 +123,13 @@ function makeButton(id) {
       }
     })
   } else {
+    // The highlight follows the mouse, except while the keys are driving.
+    button.addEventListener('pointerenter',event=>{
+      if(event.pointerType!=='mouse' || button.disabled || !buttons.includes(button)) return
+      if(['race','lesson','countdown'].includes(state.screen) || state.focus===id) return
+      focus(button)
+      paint()
+    })
     // A pointer opening help should not steal focus from the current choice.
     if(id==='help') button.addEventListener('pointerdown',event=>event.preventDefault())
     button.addEventListener('click',()=>{
@@ -122,16 +142,14 @@ function makeButton(id) {
 // Canvas and focusable controls share the same rectangles. Keep the same
 // DOM nodes across animation frames, input changes and window resizes.
 function paint(requested,resized=false) {
-  const ui=view.draw(state)
-  const data=view.p.data
-  for(let i=0;i<data.length;i++) pixels[i]=palette[data[i]]
-  ctx.putImageData(frame,0,0)
+  let ui=view.draw(state)
   const changed=lastScreen!==state.screen
   const signature=ui.controls.map(c=>c.id).join('/')
   const replace=changed || signature!==previous
   if(replace) {
     buttons=ui.controls.map(c=>makeButton(c.id))
     controls.replaceChildren(...buttons)
+    if(changed) shownAt=performance.now()
     lastScreen=state.screen
     previous=signature
   }
@@ -151,7 +169,12 @@ function paint(requested,resized=false) {
       focus(fallback)
       fallback.select()
     } else focus(buttons.find(b=>b.dataset.id===requested && !b.disabled) || buttons.find(b=>!b.disabled))
+    // Draw again now that the highlight has moved.
+    ui=view.draw(state)
   }
+  const data=view.p.data
+  for(let i=0;i<data.length;i++) pixels[i]=palette[data[i]]
+  ctx.putImageData(frame,0,0)
 }
 
 window.addEventListener('keydown',event=>{
@@ -159,23 +182,30 @@ window.addEventListener('keydown',event=>{
   if(event.altKey || event.ctrlKey || event.metaKey) return
   const select=code==='Space' || code==='Enter' || code==='NumpadEnter'
   const arrow=['ArrowDown','ArrowRight','ArrowUp','ArrowLeft'].includes(code)
-  if(!select && !arrow && code!=='Escape' && code!=='Pause' && key!=='?') return
-  if(event.target===fallback && (arrow || select)) return
+  const retry=code==='KeyR'
+  if(!select && !arrow && !retry && code!=='Escape' && code!=='Pause' && key!=='?') return
+  if(event.target===fallback && (arrow || select || retry)) return
   event.preventDefault()
   if(event.repeat || keys.has(code)) return
   keys.add(code)
   if(arrow) {
     if(state.screen==='race' || state.screen==='lesson') return
-    const enabled=buttons.filter(b=>!b.disabled)
-    const delta=code==='ArrowDown' || code==='ArrowRight'?1:-1
-    const index=enabled.indexOf(document.activeElement)
-    focus(enabled[index<0?(delta>0?0:enabled.length-1):(index+delta+enabled.length)%enabled.length])
+    const next=towards(code,view.draw(state).controls,focused())
+    focus(buttons.find(b=>b.dataset.id===next))
+    paint()
+  } else if(retry) {
+    // A daily try is precious, so R never throws one away mid-run.
+    if(state.screen==='result' && (!state.daily || state.used<3)) activate('retry')
+    else if(state.screen==='race' && !state.daily) activate('restart')
   } else if(key==='?') activate('help')
   else if(code==='Escape') activate('back')
   else if(code==='Pause') {
-    if(['race','lesson','countdown','paused'].includes(state.screen)) activate('back')
+    if(state.screen==='paused') activate('resume')
+    else if(['race','lesson','countdown'].includes(state.screen)) activate('back')
   } else {
     const id=focused() || buttons.find(b=>!b.disabled)?.dataset.id
+    // Without the reveal, a late tap for gas would land on a result button.
+    if(state.screen==='result' && state.reduced && performance.now()-shownAt<600) return
     if(id==='drive') nav.input(code,true,performance.now())
     else if(id) activate(id)
   }
@@ -208,10 +238,26 @@ function blur() {
 window.addEventListener('blur',blur)
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) blur() })
 window.addEventListener('resize',resize)
+// Keyboard and assistive focus changes move the highlight too.
+controls.addEventListener?.('focusin',event=>{
+  const id=event.target.dataset?.id
+  if(!id || id===state.focus) return
+  state.focus=id
+  paint()
+})
+// Ask for the next frame first, so one failure can never stop the game.
 function animate(now) {
-  nav.tick(now)
   requestAnimationFrame(animate)
+  nav.tick(now)
 }
+let rescuedAt=-Infinity
+window.addEventListener('error',()=>{
+  const now=performance.now()
+  if(now-rescuedAt<1000) return
+  rescuedAt=now
+  keys.clear()
+  nav.rescue()
+})
 resize()
 prepare(state.number)
 requestAnimationFrame(animate)
