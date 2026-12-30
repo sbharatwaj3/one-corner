@@ -23,7 +23,8 @@ export function road(x, y) {
 export function createCar() {
   return {
     tick: 0, x: start, y: -5, heading: 0, speed: 32, load: 0,
-    inputs: [], offTime: 0, peakWide: 0, peakInside: 0, result: null
+    inputs: [], offTime: 0, peakWide: 0, peakInside: 0, result: null,
+    slip: 0, curb: false, dirt: false
   }
 }
 
@@ -63,6 +64,11 @@ export function step(car) {
   const { s, offset } = road(car.x, car.y)
   // Once an outside tyre leaves the asphalt both drag and lateral grip change.
   const dirt = Math.abs(offset) > tyreLimit
+  car.dirt = dirt
+  // The outside barrier has a strip of grass before it. On the inside
+  // the raised kerb starts right at the paint. Allow for tyre width.
+  car.curb = (s > -12 && s < 111 && offset <= -13.5 && offset >= -19) ||
+    (offset >= 21.5 && offset <= 26)
   if (dirt) car.offTime += DT
   const accel = braking ? -7.5 : gas ? 6.5 : phase === 2 ? -0.52 : 0
   car.load += ((-accel / 7.5) - car.load) * DT * 5
@@ -71,7 +77,14 @@ export function step(car) {
     const speedLoss = 1 / (1 + Math.max(0,car.speed-27)*0.045)
     const grip = 5.8 * (1 + 0.24 * car.load) * speedLoss * (dirt ? 0.65 : 1)
     const maxTurn = grip / Math.max(5, car.speed)
-    const yaw = clamp(steering(car, s) * car.speed, -maxTurn, maxTurn)
+    const requested = steering(car, s) * car.speed
+    // Estimate tyre scrub from sustained excess steering demand. On
+    // exit the pursuit target is straight ahead along the road and
+    // demands an increasingly sharp correction back to the centre.
+    const excess = Math.abs(requested) / maxTurn - 2.25 - Math.max(0, s - arc) * 0.22
+    const scrub = clamp(excess / 1.8, 0, 1) * Math.min(1, car.speed / 24)
+    car.slip += (scrub - car.slip) * DT * 10
+    const yaw = clamp(requested, -maxTurn, maxTurn)
     car.heading += yaw * DT
   }
   const prevY = car.y

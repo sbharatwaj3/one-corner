@@ -1,13 +1,17 @@
-# One Corner — stage 1
+# One Corner — stage 2
 
 - Pine Pass is playable offline on a local server. Node 22+ runs `node src/main.js` and opens the default browser. Add `--no-open` for unattended use. Relaunching reuses the game at http://127.0.0.1:5187/. If another app occupies that address, the game prints a temporary local address.
 - Start with Space or the green button. Hold, release, then tap at the three NOW cues. During a run any part of the track accepts pointer input. Escape pauses, focus loss pauses automatically, and ? explains the controls.
-- Results show exit speed, elapsed time, the gap, a timing tip, and amber and mint paths. Retry immediately. The first corner has unlimited attempts.
+- The finish follows the car across the stripe, traces both paths, rolls the exit speed and stamps a medal. Results settle after 1.32 s. A fresh press anywhere on the race surface completes the reveal. Press again to retry. Pine Pass has unlimited attempts.
 - Physics is independent of rendering. Run advances a 120 Hz clock for both frames and events. World coordinates point right and up, in metres. Portrait rotates the view only.
 - The timing search refines the fastest clean candidate with a metre of tyre clearance. The reference brakes at 2.61 s, releases at 3.11 s, and accelerates at 8.40 s. It finishes in 9.59 s at 120 km/h. A tighter line can be faster.
 - Gold, silver and bronze allow 0.20, 0.65 and 1.25 s beyond reference time. Tap once to accelerate at least half a second before crossing the line. Missed actions, off-road runs and failures cannot medal. All runs end within 15 s.
 - All artwork and the bitmap font are drawn locally into an eight-color pixel buffer. The browser scales the 320×180 or 180×320 image in whole physical pixels when possible.
-- Run `node --test --test-isolation=none tests/**/*.test.js` for rule tests and `node tests/play.js` for a virtual-clock playthrough with keyboard, pointer, pause, help and retry. Both passed on Windows with Node 24.
-- Both launch commands served the game. Artwork was checked from rendered frames. Live browser interaction, physical touch hardware, macOS and Linux remain unverified.
-- Later stages cover driving effects and sound, full menus, daily generation, lessons, records, settings and installation. No storage or music in this stage.
-- GPT handled 100% of stage 1, including original visuals and driving feel. No other model contributed. The work rules prohibit Git and network use, so no commit or push was attempted. PATH installation remains for stage 7.
+- During racing, a cached 1.75× world scrolls by whole pixels behind a fixed HUD. Car poses use 96 angular steps and five suspension positions. Brake lights, tyre flecks, curb shake and exit streaks use the same eight colors as the map.
+- The simulation exposes load, slip, dirt and curb contact. Slip reflects excess steering demand with an allowance for the exit straight. Run samples skid locations at 30 Hz regardless of display frequency. Original steering, timing and scoring are unchanged.
+- Web Audio starts on a gesture, retries on touch release and suspends on pause or lost focus. Continuous engine, braking, tyre and curb sounds respond to the car. Finish and medal sounds are synthesized once per event. No music.
+- All 21 tests passed with `node --test --test-isolation=none tests/**/*.test.js`. Windows sandbox EPERM on the relaunch test required permission for child processes. `node tests/play.js` also passed keyboard, pointer, pause, help, hold-through-finish, skip and retry checks.
+- Both launch commands returned the same address. Checked rendered frames and played using automated keyboard and emulated touch in local headless Chrome on Windows. At a 60 fps cap on a 144 Hz host, clean and late desktop runs averaged 59.9–60.1 fps in steering, throttle and reveal phases. No measured gap exceeded 22 ms in those phases.
+- Verified browser sound output by measuring its signal. Human listening, a first-time player, physical phone hardware, macOS and Linux remain unverified. Krillion and Wonderhop were unavailable offline. Artwork follows the original Pine Pass design.
+- Later stages cover full menus, daily generation, lessons, records, settings and installation. No storage yet.
+- GPT handled 100% of stages 1 and 2 including visuals and driving feel. No other model contributed. The work rules prohibit Git and external network use, so no commit or push was attempted. PATH installation remains for stage 7.
