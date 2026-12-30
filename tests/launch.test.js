@@ -85,7 +85,7 @@ test('fresh player completes full walkthrough and returns to exhausted daily cha
   const num = cornerNumber(day)
   const dCorner = dailyCorner(num)
   const reference = findReference()
-  const audio = { start() {}, pause() {}, update() {}, finish() {}, stamp() {} }
+  const audio = { start() {}, pause() {}, update() {}, finish() {}, stamp() {}, beep() {} }
 
   const views = [display(false), display(true)]
   const nav = navigation(reference, audio, () => {}, () => day, dailyBook(storage), () => dCorner)

@@ -9,7 +9,7 @@ const ref=findReference()
 const ms=tick=>tick*1000/HZ
 function setup() {
   const calls=[]
-  const audio=Object.fromEntries(['start','pause','update','stamp','finish'].map(id=>[id,()=>calls.push(id)]))
+  const audio=Object.fromEntries(['start','pause','update','stamp','finish','beep'].map(id=>[id,()=>calls.push(id)]))
   const clock={date:new Date(2026,2,8,23,59)}
   const focus=[]
   const nav=navigation(ref,audio,id=>{if(id) focus.push(id)},()=>clock.date)

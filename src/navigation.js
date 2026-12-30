@@ -159,15 +159,17 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       }
     })
   }
-  function countdown(now,resume=false,focus,quick=false) {
+  function countdown(now,resume=false,focus) {
     if(!resume) {
       if(state.daily && state.used>=3) return
       state.run=null
     }
-    if(state.sound) audio.start()
-    // Another go at an unlimited corner should be nearly instant.
-    state.count=quick && !state.daily?1:3
-    goAt=now+state.count*1000
+    if(state.sound) {
+      audio.start()
+      audio.beep()
+    }
+    state.count=3
+    goAt=now+3000
     countdownFocus=focus
     show('countdown')
   }
@@ -351,9 +353,9 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         updateRecord()
         show('settings','back')
         break
-      case 'restart': return state.run instanceof Lesson?lesson(now,afterLesson):countdown(now,false,undefined,true)
+      case 'restart': return state.run instanceof Lesson?lesson(now,afterLesson):countdown(now)
       case 'start': countdown(now); break
-      case 'retry': countdown(now,false,undefined,true); break
+      case 'retry': countdown(now); break
       case 'pause': pause(now); break
       case 'resume': countdown(now,!!state.run); break
       case 'menu': menu(); break
@@ -424,9 +426,14 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     if(state.screen==='countdown') {
       const count=Math.ceil((goAt-now)/1000)
       if(count>0) {
-        if(count!==state.count) { state.count=count; notify() }
+        if(count!==state.count) {
+          state.count=count
+          if(state.sound) audio.beep()
+          notify()
+        }
         return
       }
+      if(state.sound) audio.beep(true)
       if(state.run) state.run.origin+=goAt-stoppedAt
       else {
         if(state.daily) {

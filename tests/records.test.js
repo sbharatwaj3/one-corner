@@ -41,7 +41,8 @@ function silentAudio() {
     pause: () => calls.push('pause'),
     update: () => calls.push('update'),
     finish: ok => calls.push(ok ? 'finish' : 'dnf'),
-    stamp: () => calls.push('stamp')
+    stamp: () => calls.push('stamp'),
+    beep: () => calls.push('beep')
   }
 }
 

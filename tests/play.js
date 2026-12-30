@@ -147,7 +147,7 @@ window.fire('resize')
 // 390 x 844 fits a 2x picture, 196 x 422 once it reaches every edge.
 assert.equal(lastFrame.length,196*422*4)
 click('retry')
-advance(now+1000)
+advance(now+3000)
 expect('HOLD TO BRAKE')
 const [brake,turn,gas]=ref.inputs
 const pausedStart=now+3000
@@ -186,7 +186,7 @@ assert.match(controls['[role=status]'].textContent,/RAN WIDE/)
 for(const touch of [true,false]) {
   const press=()=>touch?pointer('pointerdown'):key('keydown')
   const release=()=>touch?pointer('pointerup'):key('keyup')
-  const origin=now+1000
+  const origin=now+3000
   if(touch) click('retry')
   else tap()
   advance(origin)

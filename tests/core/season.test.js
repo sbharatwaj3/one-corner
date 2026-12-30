@@ -9,9 +9,10 @@ import {navigation,resultLine} from '../../src/navigation.js'
 import {dailyBook,stars} from '../../src/records.js'
 import {display,chase} from '../../src/ui.js'
 import {towards} from '../../src/arrows.js'
+import {surface,ink} from '../../src/pixels.js'
 
 const pine=findReference()
-const silent={pause(){},start(){},update(){},finish(){},stamp(){}}
+const silent={pause(){},start(){},update(){},finish(){},stamp(){},beep(){}}
 const golden=medal=>medal==='GOLD' || medal==='PERFECT'
 const inputsOf=(ref,shift=0)=>ref.inputs.map(n=>n+shift)
 function storage(entries=[['one-corner.lesson','done']]) {
@@ -215,7 +216,7 @@ test('a run that can no longer finish ends within seconds',()=>{
   assert.ok(longest>0 && longest<=3100,'waited '+longest+' ms')
 })
 
-test('retries are quick where tries are free, and the ghost is your best run',()=>{
+test('every retry counts 3, 2, 1 and the ghost is your best run',()=>{
   const game=open()
   const {state,activate,tick}=game
   activate('campaign')
@@ -223,13 +224,12 @@ test('retries are quick where tries are free, and the ghost is your best run',()
   run(game,'start',inputsOf(state.reference,6))
   assert.equal(state.ghost,null)
   activate('retry',game.now)
-  assert.equal(state.count,1)
-  tick(game.now+1000)
+  assert.equal(state.count,3)
+  tick(game.now+3000)
   assert.equal(state.screen,'race')
   const trace=[]
   replay(state.rival.inputs,trace,state.reference.track)
   assert.deepEqual(state.ghost,trace)
-  // A daily try still gets the full countdown.
   activate('menu')
   activate('daily')
   run(game,'start',inputsOf(state.reference))
@@ -348,4 +348,48 @@ test('the next medal is always named with the distance left',()=>{
   assert.equal(stars({medal:'PERFECT'}),3)
   assert.equal(stars({medal:'BRONZE'}),1)
   assert.equal(stars(undefined),0)
+})
+
+test('each start plays three beeps and a higher one for GO, and none with sound off',()=>{
+  const calls=[]
+  const audio={...silent,beep:go=>calls.push(go?'GO':'beep')}
+  const nav=navigation(pine,audio,()=>{},()=>new Date(2027,0,4,12),dailyBook(storage()))
+  const start=(id,now)=>{
+    calls.length=0
+    nav.activate(id,now)
+    for(let t=now;t<=now+3100;t+=50) nav.tick(t)
+    assert.equal(nav.state.screen,'race')
+  }
+  nav.activate('campaign')
+  nav.activate('round1')
+  start('start',0)
+  assert.deepEqual(calls,['beep','beep','beep','GO'])
+  start('restart',4000)
+  assert.deepEqual(calls,['beep','beep','beep','GO'])
+  nav.state.sound=false
+  start('restart',8000)
+  assert.deepEqual(calls,[])
+})
+
+test('campaign notes, catches and stars never print over each other',()=>{
+  const width=text=>text.length*6-1
+  // True when the label is on screen with nothing else drawn through it.
+  function shows({p:{data,width:w,height:h}},label) {
+    const sample=surface(width(label),7)
+    sample.data.fill(255)
+    sample.text(label,0,0,1)
+    const on=[],off=[]
+    sample.data.forEach((c,i)=>(c===255?off:on).push([i%sample.width,Math.floor(i/sample.width)]))
+    for(let y=0;y<=h-7;y++) for(let x=0;x<=w-sample.width;x++) {
+      const at=([i,j])=>data[(y+j)*w+x+i], color=at(on[0])
+      if(color!==ink && on.every(q=>at(q)===color) && off.every(q=>at(q)===ink)) return true
+    }
+    return false
+  }
+  for(const [i,{note,shape,catches}] of rounds.entries()) for(const medal of [null,'BRONZE','PERFECT']) {
+    const view=display(false)
+    view.draw({screen:'preview',round:i+1,reference:campaignCorner(i+1),daily:false,run:null,rival:medal && {medal,time:9}})
+    assert.ok(shows(view,note),'round '+(i+1)+' '+note)
+    assert.ok(shows(view,[shape==='BEND'?'ONE BEND':shape,...catches].join(' / ')),'round '+(i+1)+' catches')
+  }
 })

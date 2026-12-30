@@ -165,7 +165,13 @@ function coupe(box,shape,dx,dy) {
   b(27,101,5,9,ink)
   b(93,97,8,9,ink)
   b(94,98,6,2,gold)
-  for(const [cx,cy,rx,ry] of [[45,143,9,6],[149,119,8,12],[102,133,12,16]]) {
+  // Cut the rear arch out of the fender, so the tyre sits inside the body.
+  for(let x=-12;x<=12;x++) {
+    const edge=130-Math.round(16*Math.sqrt(1-(x/13)**2))
+    b(107+x,111,1,edge-111,gold)
+    b(107+x,edge,1,140-edge,ink)
+  }
+  for(const [cx,cy,rx,ry] of [[45,143,9,6],[149,119,8,12],[107,130,9,14]]) {
     for(let j=-ry;j<=ry;j++) {
       const r=Math.round(rx*Math.sqrt(1-(j/ry)**2))
       b(cx-r-2,cy+j,r*2+3,1,ink)

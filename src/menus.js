@@ -149,11 +149,12 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival}
     p.text(name,x,y+16,white,2,true)
     p.text(turn,x+panelWidth-6*turn.length,y+3)
     p.text(list.join(' / '),x,y+36,gold)
-    p.text(tries,x,y+48,mint)
+    if(!round) p.text(tries,x,y+48,mint)
+    else if(rival) starRow(p,rival,x+panelWidth-20,y+36)
   }
   if(daily) pips(p,number,tall?x:x+66,y+(tall?99:48))
   if(daily && temporary) p.text('NO SAVES',tall?x+31:x+113,y+(tall?99:48),red)
-  else if(!tall && note) p.text(note,x+panelWidth-6*note.length,y+48,white)
+  else if(!tall && note) p.text(note,round?x:x+panelWidth-6*note.length,y+48,round?mint:white)
   const top=y+(tall?110:61)
   if(daily || round) {
     ui.button('start',tall?[x,top,71,21]:[x,top,100,21],'START RUN',true)

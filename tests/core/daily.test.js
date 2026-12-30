@@ -58,7 +58,7 @@ test('the original calendar keeps every corner, and timing errors still cost med
 })
 
 const practice=findReference()
-const audio={pause(){},start(){},update(){},finish(){},stamp(){}}
+const audio={pause(){},start(){},update(){},finish(){},stamp(){},beep(){}}
 function storage() {
   const map=new Map()
   return {getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value),removeItem:key=>map.delete(key)}

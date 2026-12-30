@@ -15,7 +15,7 @@ function store() {
   return {data,getItem:key=>data.get(key)??null,setItem:(key,v)=>data.set(key,v),removeItem:key=>data.delete(key)}
 }
 function open(storage,reference=pine) {
-  const audio={pause(){},start(){},finish(){},stamp(){},update(){}}
+  const audio={pause(){},start(){},finish(){},stamp(){},beep(){},update(){}}
   return navigation(reference,audio,()=>{},()=>new Date(2026,0,5),dailyBook(storage))
 }
 function learn(nav,now,source) {
@@ -130,8 +130,7 @@ test('twenty free runs, ten consecutive retries and new maps leave a real daily 
   let now=0
   function race(id) {
     activate(id,now)
-    // Another go at the same practice corner starts almost at once.
-    now+=id==='retry'?1000:3000
+    now+=3000
     tick(now)
     const ref=state.reference
     ref.inputs.forEach((n,i)=>input(1,i!==1,now+ms(n)))

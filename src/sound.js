@@ -23,7 +23,8 @@ export function sound() {
     start,pause,
     update:car=>voices?.update(car),
     finish:success=>voices?.finish(success),
-    stamp:()=>voices?.stamp()
+    stamp:()=>voices?.stamp(),
+    beep:go=>voices?.beep(go)
   }
 }
 
@@ -99,8 +100,8 @@ function synth(ctx) {
       effects.clear()
     }
   }
-  // A short pitch sweep at the stripe, then a low impact at the stamp.
-  function transient(from,to,duration,volume) {
+  // A pitch sweep that fades out, or holds first when hold is set.
+  function transient(from,to,duration,volume,hold=0) {
     const t=ctx.currentTime
     const oscillator=ctx.createOscillator()
     const gain=ctx.createGain()
@@ -109,6 +110,7 @@ function synth(ctx) {
     oscillator.frequency.exponentialRampToValueAtTime(to,t+duration)
     gain.gain.setValueAtTime(0,t)
     gain.gain.linearRampToValueAtTime(volume,t+0.006)
+    if(hold) gain.gain.setValueAtTime(volume,t+hold)
     gain.gain.exponentialRampToValueAtTime(0.001,t+duration)
     oscillator.connect(gain)
     gain.connect(master)
@@ -126,5 +128,10 @@ function synth(ctx) {
     transient(155,38,0.23,0.85)
     transient(1850,300,0.06,0.38)
   }
-  return {update,silence,finish,stamp}
+  // Three short beeps, then one an octave higher for GO.
+  function beep(go) {
+    if(go) transient(1320,1320,0.5,0.42,0.3)
+    else transient(660,660,0.17,0.42,0.11)
+  }
+  return {update,silence,finish,stamp,beep}
 }
