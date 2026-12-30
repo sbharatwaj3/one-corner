@@ -16,9 +16,9 @@ function atlas(portrait) {
   return {width,height,project,world,portrait,scale}
 }
 
-export function camera(portrait,car) {
+export function camera(portrait,car,reduced=false) {
   const {x,y,tick,curb} = car
-  const shake = curb ? [1,0,-1,0][Math.floor(tick/3)%4] : 0
+  const shake = curb && !reduced ? [1,0,-1,0][Math.floor(tick/3)%4] : 0
   // Lead the car along each straight. Pan past the apex as it turns.
   const along = portrait ? 247 - (x-course.start)*0.48 : 35 + x*0.65
   const across = portrait ? 124 - 0.83*y : 109 - 0.52*y
@@ -99,14 +99,14 @@ function tyres(p, map, cam, skids) {
   }
 }
 
-function vehicle(p,portrait,cam,car) {
+function vehicle(p,portrait,cam,car,reduced) {
   const {tick,inputs,slip,curb,dirt}=car
   const angle=car.heading + (portrait ? Math.PI/2 : 0)
   const sin=Math.sin(angle),cos=Math.cos(angle)
   function point(fwd,side) {
     return [cam.x+Math.round(fwd*cos+side*sin),cam.y+Math.round(-fwd*sin+side*cos)]
   }
-  if (inputs.length===3) {
+  if (!reduced && inputs.length===3) {
     const t=(tick-inputs[2])/HZ
     const power=Math.min(1,car.speed/32)
     for(let i=0;i<8;i++) {
@@ -122,14 +122,14 @@ function vehicle(p,portrait,cam,car) {
       p.line(...point(-13,side+1),...point(-15-len/2,side+1),white)
     }
   }
-  if (inputs.length===1) {
+  if (!reduced && inputs.length===1) {
     for(const side of [-5,5]) {
       const len=5+car.load*9
       p.line(...point(-12,side),...point(-12-len,side),red)
       p.line(...point(-12,side+1),...point(-10-len,side+1),red)
     }
   }
-  if(slip>0.2 || dirt || curb) {
+  if(!reduced && (slip>0.2 || dirt || curb)) {
     const count = dirt || curb ? 12 : Math.ceil(10*slip)
     for(let i=0;i<count;i++) {
       const f=(tick/44+i*0.38)%1
@@ -147,7 +147,7 @@ export function driving(p,portrait) {
   const map=atlas(portrait)
   const bg=scenery(map)
   let line
-  return function drive(run,reference,coast) {
+  return function drive(run,reference,coast,reduced=false) {
     if(line!==reference) {
       if(line) bg.data.set(scenery(map).data)
       path(bg,map,reference.trace,mint,true)
@@ -159,13 +159,13 @@ export function driving(p,portrait) {
       car={...car,x:car.x+d*Math.cos(car.heading),y:car.y+d*Math.sin(car.heading),
         tick:car.tick+Math.round(coast*HZ/1000)}
     }
-    const cam=camera(portrait,car)
+    const cam=camera(portrait,car,reduced)
     for(let y=0;y<p.height;y++) {
       const start=(cam.top+y)*bg.width+cam.left
       p.data.set(bg.data.subarray(start,start+p.width),y*p.width)
     }
     tyres(p,map,cam,run.skids)
-    vehicle(p,portrait,cam,car)
+    vehicle(p,portrait,cam,car,reduced)
     return cam
   }
 }
