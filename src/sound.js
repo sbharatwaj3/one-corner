@@ -16,7 +16,7 @@ export function sound() {
     }
   }
   function pause() {
-    voices?.silence()
+    voices?.silence(true)
     context?.suspend().catch(()=>{})
   }
   return {
@@ -60,7 +60,10 @@ function synth(ctx) {
     source.start()
     return (volume,hz,lag=0.03)=>{
       const t=ctx.currentTime
-      gain.gain.setTargetAtTime(volume,t,lag)
+      if(lag===0) {
+        gain.gain.cancelScheduledValues(t)
+        gain.gain.setValueAtTime(volume,t)
+      } else gain.gain.setTargetAtTime(volume,t,lag)
       if(hz) pitch.setTargetAtTime(hz,t,lag)
     }
   }
@@ -87,8 +90,14 @@ function synth(ctx) {
     rumble(curb?(hit?0.21:0.07):0,37+speed*0.6,0.008)
     gravel(hit?0.6:dirt?0.35:0,430+speed*6,0.01)
   }
-  function silence() {
-    for(const v of [motor,exhaust,brake,squeal,whine,rumble,gravel]) v(0,0,0.012)
+  const effects=new Set()
+  function silence(immediate=false) {
+    // A suspended audio clock would otherwise replay the tail at resume.
+    for(const v of [motor,exhaust,brake,squeal,whine,rumble,gravel]) v(0,0,immediate?0:0.012)
+    if(immediate) {
+      for(const oscillator of effects) oscillator.disconnect()
+      effects.clear()
+    }
   }
   // A short pitch sweep at the stripe, then a low impact at the stamp.
   function transient(from,to,duration,volume) {
@@ -103,6 +112,8 @@ function synth(ctx) {
     gain.gain.exponentialRampToValueAtTime(0.001,t+duration)
     oscillator.connect(gain)
     gain.connect(master)
+    effects.add(oscillator)
+    oscillator.onended=()=>effects.delete(oscillator)
     oscillator.start(t)
     oscillator.stop(t+duration)
   }

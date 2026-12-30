@@ -1,30 +1,12 @@
-import { surface, white, pine, tar, ink, mint, red, gold } from './pixels.js'
+import { surface, white, tar, ink, mint, red, gold } from './pixels.js'
 import { layout, scenery, drawCar, path } from './scene.js'
 import { createCar, HZ } from './simulation.js'
 import { compare } from './reference.js'
 import { driving } from './driving.js'
+import { plate, menus, modal, buttonsFor, preview, tools } from './menus.js'
 
 const cues = ['HOLD TO BRAKE','RELEASE TO TURN','TAP FOR GAS','FULL THROTTLE']
 const accents = [red,gold,mint,mint]
-
-function plate(p,x,y,w,h,c) {
-  p.box(x+2,y,w-4,h,c)
-  p.box(x,y+2,w,h-4,c)
-  p.box(x+1,y+1,w-2,h-2,c)
-}
-
-function button(p,rect,label) {
-  const [x,y,w,h]=rect
-  plate(p,x-2,y-2,w+4,h+6,ink)
-  plate(p,x,y+2,w,h,pine)
-  plate(p,x,y,w,h,mint)
-  for(let i=-4;i<=4;i++) p.box(x+8,y+10+i,6-Math.abs(i),1,ink)
-  p.text(label,x+19,y+7,ink)
-  if (w>90) {
-    plate(p,x+w-43,y+4,38,13,ink)
-    p.text('SPACE',x+w-39,y+7,white)
-  }
-}
 
 function banner(p,w,h) {
   for(let y=0;y<h;y++) {
@@ -33,30 +15,6 @@ function banner(p,w,h) {
     p.box(width,y,3,1,gold)
     p.box(width+4,y,2,1,ink)
   }
-}
-
-function title(p,tall) {
-  const {text,box}=p
-  if (tall) {
-    plate(p,1,112,81,111,ink)
-    text('ONE',5,122,white,2,true)
-    text('CORNER',5,140,gold,2,true)
-    text('PINE PASS',6,163)
-    text('90° LEFT',6,175)
-    return [4,193,75,21]
-  }
-  banner(p,200,52)
-  for (const shadow of [true,false]) {
-    text('ONE',10,shadow?13:10,shadow?pine:white,3,true)
-    text('CORNER',72,shadow?13:10,shadow?pine:gold,3,true)
-  }
-  for(let i=0;i<4;i++) for(let j=0;j<3;j++) {
-    if((i+j)%2===0) box(13+i*3,38+j*3,3,3,white)
-  }
-  text('PINE PASS',31,39)
-  text('/',93,39,tar)
-  text('90° LEFT',106,39)
-  return [13,59,121,21]
 }
 
 function instructions(p,tall) {
@@ -93,7 +51,7 @@ function instructions(p,tall) {
   }
 }
 
-function timing(p,tall,car,reference) {
+function timing(p,tall,car,reference,regrip=false) {
   const {box,text,width:w,height:h}=p
   const phase=car.inputs.length
   const color=accents[phase]
@@ -104,7 +62,7 @@ function timing(p,tall,car,reference) {
   text((car.tick/HZ).toFixed(2)+' S',89,12)
   const y=h-(tall?46:32)
   box(0,y,w,h-y,ink)
-  const cue=tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
+  const cue=regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
   const baseline=y+(tall?11:7)
   const x=tall?7:13
   text(cue,x,baseline,color,2,true)
@@ -131,14 +89,14 @@ function timing(p,tall,car,reference) {
 }
 
 function legend(p,tall) {
-  const y=p.height-(tall?30:24)
-  p.box(0,y,p.width,p.height-y,ink)
-  const x=tall?10:66, top=y+(tall?11:9)
+  const y=tall?235:p.height-24
+  if(!tall) p.box(0,y,p.width,p.height-y,ink)
+  const x=tall?8:66, top=y+9
   p.box(x,top+2,18,2,gold)
   p.text(tall?'YOU':'YOUR LINE',x+24,top)
-  const right=tall?69:174
-  for(let i=0;i<3;i++) p.box(right+i*7,top+2,4,2,mint)
-  p.text('PERFECT LINE',right+24,top)
+  const right=tall?8:174, row=tall?top+12:top
+  for(let i=0;i<3;i++) p.box(right+i*7,row+2,4,2,mint)
+  p.text(tall?'PERFECT':'PERFECT LINE',right+24,row)
 }
 
 export const impact = 1000
@@ -199,8 +157,8 @@ function results(p,tall,run,reference,reveal,digits) {
   const reasons={wide:'RAN WIDE',inside:'CUT INSIDE',stopped:'STOPPED',timeout:'TIME UP'}
   const heading=medal || reasons[r.reason] || (r.offTime?'OFF ROAD':r.inputs.length<3?'NO GAS':'NO MEDAL')
   const x=tall?8:10,y=tall?115:8
-  if(tall) plate(p,2,y-8,99,175,ink)
-  else banner(p,205,100)
+  if(tall) plate(p,2,y-8,99,166,ink)
+  else banner(p,216,100)
   speedDigits(p,digits,x,y,r.speed,reveal,done)
   const badgeX=tall?x+11:x+108, badgeY=y+(tall?39:10)
   const since=reveal-impact
@@ -221,22 +179,8 @@ function results(p,tall,run,reference,reveal,digits) {
     text(tip.slice(0,cut),x,y+104)
     text(tip.slice(cut+1),x,y+115)
   } else text(tip,x,y+55)
-  return {action:[x,tall?y+136:y+66,tall?85:121,21],
-    announcement:heading+' '+Math.round(r.speed)+' km/h. '+r.time.toFixed(2)+' seconds. '+tip+'. Try again.'}
-}
-
-function overlay(p,tall,paused,braking) {
-  const x=tall?6:72, y=tall?88:25
-  plate(p,x-2,y-2,172,129,white)
-  plate(p,x,y,168,125,ink)
-  const {text}=p
-  text(paused?'PAUSED':'HOW TO PLAY',x+10,y+10,white,2,true)
-  text(braking?'HOLD SPACE OR RESUME':'SPACE OR TOUCH THE TRACK',x+10,y+33)
-  text('HOLD AT THE RED BOARD',x+10,y+48,red)
-  text('RELEASE TO TURN LEFT',x+10,y+60,gold)
-  text('TAP FOR GAS ON EXIT',x+10,y+72,mint)
-  text("ACT WHEN YOU SEE 'NOW!'",x+10,y+85)
-  return [x+10,y+98,121,21]
+  return {
+    announcement:heading+' '+Math.round(r.speed)+' km/h. '+r.time.toFixed(2)+' seconds. '+tip+'.'}
 }
 
 export function display(portrait) {
@@ -247,78 +191,67 @@ export function display(portrait) {
   const drive=driving(p,portrait)
   const digits=surface(58,21)
   const {box,text,width:w}=p
-  function draw({screen,run,reference,reveal=revealDuration}) {
+  function draw(state) {
+    const {run,reference,reveal=revealDuration,reduced}=state
+    const screen=state.screen==='help'?state.under:state.screen
+    const ui=buttonsFor(p)
     const car=run?.car || createCar()
     const revealing=screen==='result' && reveal<revealDuration
     const crossing=revealing && reveal<155 && car.result.reason==='finish'
-    let cam
-    if (screen==='race' || crossing || (run && !car.result)) cam=drive(run,reference,crossing?reveal:0)
-    else {
+    if(['title','guide','stats','settings'].includes(screen)) {
+      menus(p,ui,screen,state,stamp)
+    } else if(screen==='race' || crossing || (run && !car.result)) {
+      const cam=drive(run,reference,crossing?reveal:0,reduced)
+      timing(p,portrait,car,reference,state.regrip)
+      if(screen==='race') {
+        if(car.tick<0.8*HZ) {
+          const left=cam.x-12,top=cam.y-(portrait?35:23)
+          plate(p,left,top,24,13,ink)
+          text('GO!',left+4,top+3,mint)
+        }
+        ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':cues[car.inputs.length])
+      }
+    } else {
       p.data.set(screen==='result'?clean.data:bg.data)
       const t=revealing?Math.max(0,reveal-155):revealDuration
       path(p,view,reference.trace,mint,true,Math.min(1,t/550))
-      if (run) {
+      if(run) {
         const lead=path(p,view,run.trace,gold,false,Math.min(1,Math.max(0,(t-60)/690)))
         if(lead && revealing && t<750) {
           box(lead[0]-2,lead[1]-2,5,5,gold)
           box(lead[0]-1,lead[1]-1,3,3,white)
         }
-      }
-      if(screen!=='result') drawCar(p,view,car)
-    }
-    let action,label,announcement
-    if(screen==='ready') {
-      action=title(p,portrait)
-      label='START RUN'
-      announcement='Pine Pass. Press Space or select Start Run. Hold to brake, release to turn, then tap to accelerate.'
-      const [x,y]=view.project(car.x,car.y)
-      for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
-    } else if(screen==='race') {
-      timing(p,portrait,car,reference)
-      if (car.tick < 0.8*HZ) {
-        const {x,y}=cam
-        const left=portrait?x-11:x-12, top=portrait?y-35:y-23
-        plate(p,left,top,24,13,ink)
-        text('GO!',left+4,top+3,mint)
-      }
-      action=[0,0,w,p.height]
-      label=cues[car.inputs.length]
-    } else if(screen==='result') {
-      if (crossing) timing(p,portrait,car,reference)
-      if (revealing) {
-        action=[0,0,w,p.height]
-        label='SHOW RESULT'
+        ui.announcement=results(p,portrait,run,reference,reveal,digits).announcement
+        legend(p,portrait)
       } else {
-        label='TRY AGAIN'
+        drawCar(p,view,car)
+        const [x,y]=view.project(car.x,car.y)
+        for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
+        instructions(p,portrait)
+        if(screen==='preview') preview(p,ui,state)
       }
-      if (!crossing) {
-        const result=results(p,portrait,run,reference,reveal,digits)
-        if (!revealing) {
-          action=result.action
-          announcement=result.announcement
-        }
-      }
-    } else {
-      action=overlay(p,portrait,screen==='paused',screen==='paused' && car.inputs.length===1)
-      label=screen==='paused'?'RESUME':'BACK'
-      announcement=(screen==='paused'?'Paused. ':'How to play. ')+
-        'Hold Space or the track to brake, release to turn, then tap for gas. Watch for Now. '+label
     }
     if(screen==='result') {
-      if (!crossing) legend(p,portrait)
-    } else if(screen!=='race') instructions(p,portrait)
-    if(screen!=='race' && !revealing) button(p,action,label)
-    const utility=[w-28,6,22,22]
-    const pauseRect=[w-28,31,22,22]
-    if(screen==='race') {
-      plate(p,...pauseRect,ink)
-      box(w-22,37,3,10,white)
-      box(w-15,37,3,10,white)
+      if(revealing) ui.add('skip',[0,0,w,p.height],'SHOW RESULT')
+      else {
+        const left=state.daily?(3-state.used)+' LEFT':'UNLIMITED'
+        const y=portrait?292:73,x=portrait?4:10
+        const bw=portrait?72:84
+        const spent=state.daily && state.used>=3
+        if(portrait) box(0,288,180,32,ink)
+        ui.button('retry',[x,y,bw,23],'TRY AGAIN',true,left,spent)
+        ui.button('menu',[x+bw+4,y,40,23],'MENU',spent)
+        ui.button('share',[x+bw+48,y,portrait?52:46,23],state.copied?'COPIED':'SHARE')
+        ui.announcement+=' '+left+'.'
+        if(state.copied) {
+          ui.controls.at(-1).label='SHARE / COPIED'
+          ui.announcement+=' Copied to clipboard.'
+        }
+      }
     }
-    plate(p,...utility,ink)
-    if(screen==='help') text('X',w-19,14)
-    else text('?',w-22,10,white,2)
-    return {action,label,utility,pauseRect,announcement}
+    if(['paused','countdown','help','share'].includes(state.screen)) modal(p,ui,state)
+    tools(p,ui,state.screen)
+    return {...ui,label:ui.controls[0].label.split(' / ')[0]}
   }
   return {p,draw}
 }
