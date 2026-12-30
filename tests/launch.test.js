@@ -72,6 +72,7 @@ test('cross-shell launcher scripts and Windows PATH installer preserve project r
 
   // PowerShell installer preserves existing REG_EXPAND_SZ entries verbatim and supports DryRun/Uninstall
   assert.match(ps1, /DoNotExpandEnvironmentNames/)
+  assert.match(ps1, /\$Entries = @\(\$RawPath -split ';' \| Where-Object \{ \$_ -ne '' \}\)/)
   assert.match(ps1, /SendMessageTimeout/)
   assert.match(ps1, /\[switch\]\$DryRun/)
   assert.match(ps1, /\[switch\]\$Uninstall/)

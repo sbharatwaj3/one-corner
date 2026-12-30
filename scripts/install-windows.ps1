@@ -22,7 +22,7 @@ try {
   $ValueKind = try { $EnvKey.GetValueKind('Path') } catch { [Microsoft.Win32.RegistryValueKind]::ExpandString }
   $Entries = @()
   if ($RawPath -ne '') {
-    $Entries = $RawPath -split ';' | Where-Object { $_ -ne '' }
+    $Entries = @($RawPath -split ';' | Where-Object { $_ -ne '' })
   }
 
   $TargetNorm = $BinDir.TrimEnd('\').ToLowerInvariant()
