@@ -1,6 +1,6 @@
 # One Corner
 
-One Corner is a small, offline-capable pixel-art racing game built with plain HTML, CSS, and JavaScript. Master a single bend with three timed actions: brake, turn in, and throttle. Race a new daily corner up to three times a day, compare your racing line against a simulated perfect line, and practice as often as you like.
+One Corner is a small, offline-capable pixel-art racing game built with plain HTML, CSS, and JavaScript. Master a corner with three timed actions: brake, turn in, and throttle. Win stars across a 12-round campaign, take on a daily corner that gets harder from Monday to Sunday, and practice as often as you like.
 
 There are no npm packages and no build step.
 
@@ -80,7 +80,11 @@ Every screen shares the same navigation, focus, and back routing. The `?` button
 - **Select / confirm:** `Space`, `Enter`, or click/tap
 - **Back / close overlay / pause:** `Escape` (or the `?` / Pause control)
 - **Contextual help:** `?` key or the top-right `?` button
+- **Retry:** `R` on a result, or during a campaign or practice run
+- **Leave a run:** `Escape` pauses, `Escape` again leaves. `Enter` resumes.
 - **Practice result return to map:** `Escape` or swipe right across the track canvas
+
+The green highlight follows the arrow keys and the mouse.
 
 ### Driving & guided lesson
 
@@ -90,39 +94,63 @@ Every screen shares the same navigation, focus, and back routing. The `?` button
 
 Steering assistance guides the car toward the apex and exit while grip, speed, and weight transfer decide the actual line. Braking too late causes genuine understeer; leaving the asphalt costs time and grip.
 
-- **Lesson:** First-time Practice opens on Pine Pass, slows the final 0.2 s before each cue to one-sixth speed, and pauses at `HOLD NOW`, `RELEASE NOW`, and `TAP NOW`. Returning players go straight to random free practice; **How to Play** includes **Replay Lesson**.
+- **Lesson:** First-time Practice opens on Pine Pass, slows the final 0.2 s before each cue to one-sixth speed, and pauses at `HOLD NOW`, `RELEASE NOW`, and `TAP NOW`. Once it is finished, or skipped for this visit, Practice and Campaign open directly; **How to Play** includes **Replay Lesson**.
 - **Pause:** `Escape`, `Pause` key, the pause icon, or losing tab/window focus pauses the run and silences audio immediately.
+- **Too early:** A press more than a second before the braking point is ignored, so a nervous tap cannot use up a daily try.
 - **Screen change safety:** A fresh press is required after changing screens.
 
 ## Scoring & Physics
 
 - **Independent simulation:** Runs at a fixed **120 steps per second** (`120 Hz`), completely decoupled from drawing, audio, menus, and storage. Display refresh rates (30/60/120 Hz) do not affect outcomes.
-- **Bounded runs:** Every run resolves within **15 seconds** (finish, ran wide, cut inside, stopped, or time up).
-- **Reference line:** For every generated corner, One Corner searches input timings through the same simulation to find a fast, clean line with 1 m of tyre clearance and at least 0.5 s of powered exit.
-- **Medals** (elapsed time gap over the reference line; requires a clean on-road finish and at least **0.5 s** on the throttle):
-  - **Gold:** `<= +0.15 s`
-  - **Silver:** `<= +0.35 s`
-  - **Bronze:** `<= +0.90 s`
-  - **No medal:** slower than Bronze, any off-road time, under 0.5 s on the gas, or DNF.
-- **Result screen:** Shows your amber line over the green reference line, rolling exit speed, elapsed time, gap, distinct medal silhouette stamp, one actionable timing tip, and three buttons: **Try again**, **Menu**, and **Share** (clipboard copy with selectable text fallback).
+- **Bounded runs:** Every run resolves within **15 seconds** (finish, ran wide, cut inside, stopped, or time up). A run that can no longer finish ends early.
+- **Perfect line:** For every corner, One Corner searches input timings through the same simulation to find the fastest clean line. Medals are measured from it.
+- **Medals** (seconds behind the perfect line, compared to the hundredth):
+  - **Perfect:** `0.02`, clean
+  - **Gold:** `0.20`, clean. On the daily it tightens through the week, down to about `0.04`.
+  - **Silver:** `0.40`
+  - **Bronze:** `0.95`
+  - A short slide off the road (up to 0.6 s) costs the gold, not the run.
+- **Result screen:** Your amber line over the perfect line, exit speed and time to the hundredth, the gap, the distance to the next medal, one timing tip with an amount, and Try Again, Menu or Next, and Share.
 
 ## Visual Presentation
 
-- Fixed **320 × 180** landscape and **180 × 320** portrait pixel canvases.
+- Drawn in whole pixels at the largest scale that fits a **320 × 180** landscape or **180 × 320** portrait page, then extended until the scenery reaches every edge of the window.
 - Nearest-neighbor scaling using whole physical-pixel multiples wherever the display permits:
-  - At `360 × 640`: exact `2×` (`1x` DPR), `4×` (`2x` DPR), or `6×` (`3x` DPR) — fills edge to edge.
-  - At `1366 × 768`: exact `4×` (`1x` DPR), `5×` (`1.25x` DPR), `6×` (`1.5x` DPR), or `8×` (`2x` DPR) — `1280 × 720` CSS pixels centered.
 - One locally drawn monospace bitmap font and exactly **8 colors** (ink, tar, white, mint, gold, red, pine, grass). No external assets, no blur, and no glow.
 - All sound effects (engine, exhaust, brakes, tyre squeal, curb rumble, gravel, finish, and medal stamp) are synthesized in code using Web Audio.
 
 ## Daily Challenge & Reset Behavior
 
-- Corners are numbered starting at **#1 on January 1, 2026** using your **local calendar date** (with deterministic generation `v1`).
+- Corners are numbered starting at **#1 on January 1, 2026** using your **local calendar date**. The same date always gives the same corner.
+- Days up to **#364** (December 30, 2026) keep their original corners. From **#365** each weekday has its own challenge:
+
+  | Day | Shape | Catches | Help |
+  | --- | --- | --- | --- |
+  | Monday | One bend | Curb | Full countdown |
+  | Tuesday | One bend | Bumps | Full countdown |
+  | Wednesday | One bend | Wet, curb | No NOW cue |
+  | Thursday | S-bend |  | No NOW cue |
+  | Friday | Double | Curb | No NOW cue |
+  | Saturday | Chicane | Curb, narrow | Trackside boards only |
+  | Sunday | S-bend | Wet, curb, bumps | Trackside boards only |
+- Each weekday has at least 59 solved corners in `src/checked.js`, so the calendar starts to repeat after about 13 months. Add rows with `scripts/find-corners.mjs`.
 - Entering **Daily Corner** locks that day's corner number so midnight cannot move an active run.
 - Each daily corner allows **3 tries**. A try is spent immediately at **GO** (including restarts from Pause) and persisted right away. Pausing before GO or opening help never spends a try.
 - After 3 tries, the **Daily Best** screen displays your best finish (best medal, then fastest time), a countdown to the next **local midnight** (DST-safe on 23- and 25-hour days), and a button to Practice.
-- **Stats** counts each daily date once using its best completed finish, records highest exit speed per day and overall, tracks a consecutive-day streak (yesterday's streak stays alive until local midnight; a full missed day or DNF-only day breaks it), and renders a 21-day calendar (mint = done, tar = missed, gold border = today).
+- **Stats** counts each daily date once using its best completed finish, records highest exit speed per day and overall, tracks a streak (one missed day per Monday-to-Sunday week is forgiven; a second one resets it), and renders a 21-day calendar (mint = done, tar = missed, gold border = today).
 - **Practice** and **Lesson** runs never spend daily tries or affect daily records.
+
+## Campaign
+
+Twelve rounds, unlimited tries. Bronze, silver and gold give 1, 2 and 3 stars, and stars open later rounds. Every catch the daily uses is taught here first. In the campaign, practice and the daily, a ghost of your best run drives with you.
+
+The catches keep the same three controls:
+
+- **Curb** (black and gold): cutting across it throws the car wide.
+- **Bumps:** weaker brakes while you cross them.
+- **Wet:** less grip everywhere.
+- **Narrow:** less road to use.
+- **S-bend, chicane, double:** two corners driven with one brake, one turn-in and one tap of gas.
 
 ## Local Storage & Privacy
 
@@ -131,6 +159,7 @@ All progress stays on your device in `localStorage` on the server origin (`http:
 - `one-corner.daily.<number>` — daily attempt slots (`null` for spent starts or result objects)
 - `one-corner.days` — optional day index when `Storage.key()` is unavailable
 - `one-corner.lesson` — `'done'` once the guided lesson is completed
+- `one-corner.campaign` — best run for each campaign round
 - `one-corner.settings` — `{ sound, reduced }` preferences (defaults respect `prefers-reduced-motion: reduce`)
 - `one-corner.probe` — temporary write test, removed immediately
 
@@ -169,7 +198,6 @@ node tests/play.js
 - **Clipboard copy fails on Share:** One Corner automatically opens a selectable text box containing the result string so you can copy it manually.
 - **No sound:** Check **Settings → Sound**, confirm your system volume is unmuted, and remember browsers unlock audio only after a user gesture (click, tap, or key press).
 - **Progress did not save:** Check whether the title screen shows `NO SAVES` or `SAVE ERROR`. Verify you are returning to the same browser and address (`http://127.0.0.1:5187/`), and that site storage is not blocked.
-- **Display looks small or letterboxed:** One Corner prefers whole physical-pixel multiples so pixels remain razor-sharp rather than unevenly stretched.
 
 ## Scope & Omissions
 
@@ -177,19 +205,15 @@ By design, One Corner omits accounts, online competition/leaderboards, cloud syn
 
 ## Verification Status & Model Contributions
 
-### Verified in this environment
+### Verified
 
-- Full dependency-free test suite (`node --test tests/**/*.test.js`) and `node tests/play.js` end-to-end playthrough.
-- Automated `node src/main.js --no-open` launch check (prints working local address, opens no browser window, reuses an existing instance cleanly).
-- Visual pixel-level frame inspection across menus, help, guided lesson cues, previews (left and right corners), countdown, racing, settled results (Gold, DNF, exhausted daily), share fallback, pause, daily best/midnight-ready, stats (populated and empty), settings, reset confirmation, and `NO SAVES` warning in both `320 × 180` landscape and `180 × 320` portrait layouts.
-- Exact physical-pixel integer scaling math checked for `360 × 640` and `1366 × 768` viewports.
+- `npm test` and the `node tests/play.js` playthrough.
+- Played in Chrome as a new player: lesson, campaign, and all seven weekday dailies with three tries each, at sizes from `390 × 844` (touch) to `3440 × 1440`.
 
-### Not verified in this restricted environment
+### Not verified
 
-- Writing to the actual Windows user `PATH` registry key via `scripts/install-windows.ps1`.
-- Typing `onecorner` in newly opened Command Prompt, PowerShell, and Git Bash terminals outside the sandbox.
-- Interactive rendering inside real desktop/mobile browsers (Chrome, Edge, Firefox, Safari), physical phone touch feel, real speaker audio listening, macOS, and Linux.
-- Git commit history verification and pushing to the remote `one-corner` GitHub repository (git and external network access were prohibited in this build environment).
+- Firefox, Safari, physical phones, and macOS or Linux.
+- The difficulty was tuned with simulated players. Real results may differ, most of all at the weekend, where the countdown help is gone.
 
 ### Model Contributions
 

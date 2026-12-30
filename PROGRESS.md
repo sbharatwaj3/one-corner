@@ -1,3 +1,13 @@
+# One Corner — campaign and weekly calendar
+
+- `src/daily.js` keeps the original corners for days 1-364 (frozen in `tests/fixtures/days-2026.json`). From day 365 it rebuilds solved corners from `src/checked.js`, one list per weekday. Never reorder a list: a date must keep its corner.
+- `scripts/find-corners.mjs <weekday 0-6> <count> <first seed>` finds more rows and sets each gold cutoff. A simulated player with 50 ms of timing error wins gold within three tries on about 75% of Mondays and 35% of Sundays.
+- `src/campaign.js` holds the 12 rounds and the stars each needs. Best runs live in `one-corner.campaign`.
+- `src/simulation.js` adds wet, bumps, tall curbs, narrow road and a second bend, all optional per track. The three controls and the original single-bend physics are unchanged.
+- `src/reference.js` measures medals from the best clean line (`reference.best`). The line that places the cues (`reference.inputs`) sits between it and the safest line.
+- `src/arrows.js` moves the highlight by position on screen.
+- A failure anywhere returns to the title (`rescue`), and the next frame is requested before the current one is drawn, so one error cannot stop the game.
+
 # One Corner — stage 7 (Launch and polish)
 
 - Node 22+ runs `node src/main.js` and opens the default browser. Add `--no-open` to print the address and serve without opening any window. Both modes serve http://127.0.0.1:5187/ on Windows. Relaunch detects `X-One-Corner: 1` and reuses the same address without starting a duplicate server; an unrelated listener there triggers a temporary local port.
