@@ -2,9 +2,11 @@ export const HZ = 120
 export const DT = 1 / HZ
 // Work in a left-hand frame for distances. Mirror world Y and yaw for rights.
 // A second corner {link,degrees,radius,turn} turns the same way (1) or back (-1).
-// Bumps [from,to] are distances before turn-in.
+// Bumps [from,to] are distances before turn-in. A sharp car pulls harder,
+// tops out higher and slows more off the throttle, so late gas costs time. The first calendar and
+// the lesson keep the gentler car they were solved with.
 export function makeCourse({name='PINE PASS', direction=1, degrees=90, radius=64, approach=149, exit=34,
-  second, wet, bumps, kerb, halfWidth=18}={}) {
+  second, wet, bumps, kerb, halfWidth=18, sharp}={}) {
   const start=32, bend=start+approach
   const angle=degrees*Math.PI/180
   const cos=degrees===90?0:Math.cos(angle), sin=Math.sin(angle)
@@ -14,6 +16,7 @@ export function makeCourse({name='PINE PASS', direction=1, degrees=90, radius=64
   if(wet) one.wet=true
   if(kerb) one.kerb=true
   if(bumps) one.bumps=bumps
+  if(sharp) one.sharp=true
   if(!second) return Object.freeze(one)
   const next={...second,angle:second.degrees*Math.PI/180}
   next.arc=next.radius*next.angle
@@ -23,6 +26,37 @@ export function makeCourse({name='PINE PASS', direction=1, degrees=90, radius=64
   one.joints=[arc,arc+next.link,corners(one)].map(s=>pointAt(one,s,0))
   const [x,y]=pointAt(one,corners(one)+exit,0)
   return Object.freeze({...one,finishX:x,finish:y})
+}
+
+// Several corners in one run. Each leg is a course of its own, placed where the
+// one before it ends: [x, y, heading] of its rolling start on the shared map.
+export function chain(parts,shared) {
+  let place=[32,0,0]
+  const legs=parts.map(part=>{
+    const leg=Object.freeze({...makeCourse({...shared,...part}),place})
+    place=[...toMap(leg,leg.finishX,leg.direction*leg.finish),
+      place[2]+leg.direction*Math.atan2(leg.sin,leg.cos)]
+    return leg
+  })
+  return Object.freeze({...legs[0],legs})
+}
+
+// Between a leg's own frame and the shared map. A lone corner is its own map.
+export function toMap({place,start},x,y) {
+  if(!place) return [x,y]
+  const [px,py,a]=place, cos=Math.cos(a), sin=Math.sin(a)
+  return [px+(x-start)*cos-y*sin,py+(x-start)*sin+y*cos]
+}
+export function fromMap({place,start},x,y) {
+  if(!place) return [x,y]
+  const [px,py,a]=place, cos=Math.cos(a), sin=Math.sin(a)
+  return [start+(x-px)*cos+(y-py)*sin,(y-py)*cos-(x-px)*sin]
+}
+export function onMap(car) {
+  const {place}=car.track
+  if(!place) return car
+  const [x,y]=toMap(car.track,car.x,car.y)
+  return {...car,x,y,heading:car.heading+place[2]}
 }
 
 // Distance from turn-in to the start of the exit straight.
@@ -113,8 +147,9 @@ function nearest(x,y,track) {
 
 export function createCar(track=course) {
   return {
-    track, tick: 0, x: track.start, y: -5*track.direction, heading: 0, speed: 32, load: 0,
-    inputs: [], offTime: 0, peakWide: 0, peakInside: 0, result: null,
+    track: track.legs?.[0] ?? track, legs: track.legs, leg: 0, splits: [],
+    tick: 0, x: track.start, y: -5*track.direction, heading: 0, speed: 32, load: 0,
+    inputs: [], marks: [], offTime: 0, peakWide: 0, peakInside: 0, result: null,
     slip: 0, curb: false, dirt: false
   }
 }
@@ -123,6 +158,7 @@ export function act(car, action) {
   if (car.result || action !== ['down', 'up', 'down'][car.inputs.length]) return false
   if (action === 'up') car.turnX = car.x
   car.inputs.push(car.tick)
+  car.marks.push([car.x,car.speed])
   return true
 }
 
@@ -158,11 +194,34 @@ function follow(car,s,entry,k) {
   return 2*Math.sin(Math.atan2(dy,dx)-car.heading)/Math.max(10,Math.hypot(dx,dy))
 }
 
+// Later legs arrive at any angle. Settle into the lane before the brakes.
+function settle({x,y,heading,track}) {
+  const dx=39, dy=-5*track.direction-y
+  return 2*Math.sin(Math.atan2(dy,dx)-heading)/Math.hypot(dx,dy)
+}
+
+const split=(car,time)=>({time,tick:car.tick,speed:car.speed*3.6,inputs:car.inputs,marks:car.marks})
+
+// Carry position, angle and speed over the line into the next corner.
+function handover(car, time) {
+  const next=car.legs[car.leg+1]
+  car.splits=[...car.splits,split(car,time)]
+  const [x,y]=toMap(car.track,car.x,car.y)
+  car.heading+=car.track.place[2]-next.place[2]
+  ;[car.x,car.y]=fromMap(next,x,y)
+  car.track=next
+  car.leg++
+  car.inputs=[]
+  car.marks=[]
+  car.peakWide=car.peakInside=0
+}
+
 function end(car, reason, time = car.tick * DT) {
   car.result = {
-    reason, time, speed: car.speed * 3.6, inputs: car.inputs.slice(),
+    reason, time, speed: car.speed * 3.6, inputs: [...car.splits,car].flatMap(leg=>leg.inputs),
     offTime: car.offTime, peakWide: car.peakWide, peakInside: car.peakInside
   }
+  if(car.legs) car.result.legs=[...car.splits,split(car,time)]
 }
 
 export function step(car) {
@@ -185,17 +244,18 @@ export function step(car) {
   if (dirt) car.offTime += DT
   // Tyres skip over bumps, so braking there does far less.
   car.bump = !!bumps && s>-bumps[0] && s<-bumps[1]
-  const accel = braking ? (wet?-6.4:-7.5)*(car.bump?0.4:1) : gas ? (wet?5.6:6.5) : phase === 2 ? -0.52 : 0
+  const accel = braking ? (wet?-6.4:-7.5)*(car.bump?0.4:1) :
+    gas ? (wet?5.6:6.5)*(track.sharp?1.3:1) : phase === 2 ? (track.sharp?-1:-0.52) : 0
   // A raised curb trips a car that cuts in too far.
   const tripped = kerb && car.curb && offset<0
   if(tripped) car.speed = Math.max(0,car.speed-11*DT)
   car.load += ((-accel / 7.5) - car.load) * DT * 5
-  car.speed = clamp(car.speed + DT * (accel - (dirt ? 0.48 * car.speed : 0)), 0, 36)
-  if (phase >= 2) {
+  car.speed = clamp(car.speed + DT * (accel - (dirt ? 0.48 * car.speed : 0)), 0, track.sharp?44:36)
+  if (phase >= 2 || car.leg) {
     const speedLoss = 1 / (1 + Math.max(0,car.speed-27)*0.045)
     const grip = 5.8 * (1 + 0.24 * car.load) * speedLoss * (dirt ? 0.65 : 1) * (wet ? (gas?0.84:0.88) : 1)
     const maxTurn = grip / Math.max(5, car.speed)
-    const requested = steering(car, s) * car.speed
+    const requested = (phase<2 ? settle(car) : steering(car, s)) * car.speed
     // Estimate tyre scrub from sustained excess steering demand. On
     // exit the pursuit target is straight ahead along the road and
     // demands an increasingly sharp correction back to the centre.
@@ -218,23 +278,26 @@ export function step(car) {
   const forward=(car.x-prevX)*cos+(car.y-prevY)*direction*sin
   if (s>=arc && s+forward>=arc+exit && forward>0) {
     const time = (car.tick - (s+forward-arc-exit)/forward) * DT
-    end(car, Math.abs(offset) <= halfWidth ? 'finish' : 'wide', time)
+    if (Math.abs(offset) > halfWidth) end(car, 'wide', time)
+    else if (car.legs?.[car.leg+1]) handover(car, time)
+    else end(car, 'finish', time)
   } else if (offset > halfWidth + runoff) end(car, 'wide')
   else if (offset < -halfWidth - 12) end(car, 'inside')
   else if (car.speed < 1) end(car, 'stopped')
-  else if (car.tick >= 15 * HZ) end(car, 'timeout')
+  else if (car.tick >= (car.legs?45:15) * HZ) end(car, 'timeout')
 }
 
 // A line search can give up (clean) as soon as a tyre leaves the road.
 export function replay(ticks, trace, track=course, clean=false) {
   const car = createCar(track)
+  let next = 0
+  const point = () => trace.push(toMap(car.track, car.x, car.y))
   while (!car.result) {
     if (clean && car.offTime) return
-    while (ticks[car.inputs.length] === car.tick && car.inputs.length < 3)
-      act(car, car.inputs.length === 1 ? 'up' : 'down')
-    if (trace && car.tick % 4 === 0) trace.push([car.x, car.y])
+    while (ticks[next] === car.tick && act(car, car.inputs.length === 1 ? 'up' : 'down')) next++
+    if (trace && car.tick % 4 === 0) point()
     step(car)
   }
-  if (trace) trace.push([car.x, car.y])
+  if (trace) point()
   return car.result
 }

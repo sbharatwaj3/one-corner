@@ -1,11 +1,12 @@
-import {HZ,course} from './simulation.js'
+import {HZ,course,onMap} from './simulation.js'
 import {ink,white,tar,red,gold,mint,grass,pine} from './pixels.js'
-import {scenery,path} from './scene.js'
+import {scenery,path,outline,bounds} from './scene.js'
 
 // A fixed-scale map lets the camera scroll in whole pixels. Rotate the
 // world in portrait, leaving the signs, trees and instrument panel upright.
 const scale = 1.75
 function atlas(portrait,track,ox,oy) {
+  if(track.legs) return wide(portrait,track,ox,oy)
   const width = (portrait ? 460 : 720)+2*ox
   const height = (portrait ? 720 : 460)+2*oy
   const base=track.direction>0?320:140
@@ -15,6 +16,28 @@ function atlas(portrait,track,ox,oy) {
   const world = (x,y) => portrait ?
     [(720-y+oy)/scale,(base-x+ox)/scale] : [(x-ox)/scale,(base-y+oy)/scale]
   return {width,height,project,world,portrait,scale,track}
+}
+
+// Three corners need a bigger map, drawn a little smaller to see further ahead.
+function wide(portrait,track,ox,oy) {
+  const zoom=1.4, [x0,x1,y0,y1]=bounds(outline(track))
+  const side=230+ox, end=230+oy
+  const across=portrait?y1-y0:x1-x0, up=portrait?x1-x0:y1-y0
+  const width=Math.ceil(across*zoom)+2*side, height=Math.ceil(up*zoom)+2*end
+  const project=(x,y)=>portrait?[side+Math.round((y1-y)*zoom),height-end-Math.round((x-x0)*zoom)]:
+    [side+Math.round((x-x0)*zoom),end+Math.round((y1-y)*zoom)]
+  const world=(x,y)=>portrait?[x0+(height-end-y)/zoom,y1-(x-side)/zoom]:[x0+(x-side)/zoom,y1-(y-end)/zoom]
+  return {width,height,project,world,portrait,scale:zoom,track}
+}
+
+// Follow the car from behind, whichever way the road points.
+function follow(map,car,reduced,ox,oy) {
+  const [u,v]=map.project(car.x,car.y), {portrait}=map
+  const cos=Math.cos(car.heading), sin=Math.sin(car.heading)
+  const [dx,dy]=portrait?[-sin,-cos]:[cos,-sin]
+  const shake=(car.curb || car.bump) && !reduced ? [1,0,-1,0][Math.floor(car.tick/3)%4] : 0
+  const x=ox+Math.round(portrait?90-34*dx:160-92*dx), y=oy+Math.round(portrait?152-82*dy:90-36*dy)+shake
+  return {left:u-x,top:v-y,x,y}
 }
 
 // ox and oy centre the same framing on a larger screen.
@@ -175,13 +198,13 @@ export function driving(p,portrait,track=course,ox=0,oy=0) {
       path(bg,map,(reference.best ?? reference).trace,mint,true)
       line=reference
     }
-    let car=run.car
+    let car=onMap(run.car)
     if(coast) {
       const d=car.speed*coast/1000
       car={...car,x:car.x+d*Math.cos(car.heading),y:car.y+d*Math.sin(car.heading),
         tick:car.tick+Math.round(coast*HZ/1000)}
     }
-    const cam=camera(portrait,car,reduced,ox,oy)
+    const cam=track.legs?follow(map,car,reduced,ox,oy):camera(portrait,car,reduced,ox,oy)
     // A car far off the course must not scroll past the edge of the map.
     const left=Math.min(bg.width-p.width,Math.max(0,cam.left)), top=Math.min(bg.height-p.height,Math.max(0,cam.top))
     cam.x+=cam.left-left

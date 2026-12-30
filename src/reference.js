@@ -1,8 +1,12 @@
 import { HZ, replay, tyreLimit, course } from './simulation.js'
 
+export const legCount=track=>track.legs?.length ?? 1
+
 // A tap latches the throttle. Require half a second of powered driving
 // before the interpolated finish, then rank eligible runs by time alone.
 function poweredExit(run) {
+  // Linked corners only need every input. Coasting there costs far too much.
+  if(run.legs) return run.legs.every(leg=>leg.inputs.length===3)
   return run.inputs.length === 3 && run.inputs[1]>run.inputs[0] && run.time - run.inputs[2] / HZ >= 0.5
 }
 
@@ -106,7 +110,37 @@ export function signed(gap) {
   return (n>=0?'+':'')+n.toFixed(2)
 }
 
-export const medals={PERFECT:0.02,GOLD:0.20,SILVER:0.40,BRONZE:0.95}
+export const medals={PERFECT:0.03,GOLD:0.20,SILVER:0.40,BRONZE:0.95}
+// Three corners add up three sets of small mistakes.
+const linked={PERFECT:0.15,GOLD:0.45,SILVER:1.00,BRONZE:3.00}
+export function cutoffs({track,gold}) {
+  const all=track?.legs?linked:medals
+  return {...all,GOLD:gold ?? all.GOLD}
+}
+
+// When to brake, release and tap in the corner the car is in now. The first
+// corner always starts the same way. Later ones depend on the speed you carried
+// in, so their cues follow the car: arrive slower and the brakes come later.
+export function cuesFor(car, reference) {
+  const from=3*car.leg, plan=reference.inputs.slice(from,from+3)
+  if(!car.leg) return plan
+  const {tick,x,speed:v,inputs}=car
+  const brakes=car.track.wet?6.4:7.5
+  const [[brakeX,v0],[turnX]]=reference.legs[car.leg].marks
+  const room=brakeX+(v0*v0-v*v)/(2*brakes)-x
+  const brake=inputs[0] ?? tick+Math.round(room/Math.max(v,5)*HZ)
+  // Time to the turn-in point with the brakes on, or since passing it.
+  const ahead=turnX-x
+  const wait=ahead>0?(v-Math.sqrt(Math.max(0,v*v-2*brakes*ahead)))/brakes:ahead/Math.max(v,5)
+  const turn=inputs[1] ?? (inputs.length?tick+Math.round(wait*HZ):brake+plan[1]-plan[0])
+  return [brake,turn,inputs[2] ?? turn+plan[2]-plan[1]]
+}
+
+// How far behind the perfect run each corner put you.
+export function splitGaps(run, {best}) {
+  const took=(legs,i)=>legs[i].time-(legs[i-1]?.time ?? 0)
+  return run.legs.map((_,i)=>took(run.legs,i)-took(best.legs,i))
+}
 // A brief slide onto the grass still finishes. It can never be gold.
 export const slide=0.6
 
@@ -115,12 +149,33 @@ export function compare(run, reference) {
   // Compare the two times the way the result card shows them.
   const hundredths=n=>Math.round(Number(n.toFixed(2))*100)
   const gap=(hundredths(run.time)-hundredths(ideal.time))/100
-  const gold=reference.gold ?? medals.GOLD
+  const cut=cutoffs(reference)
   const tidy=run.offTime===0
   const medal = run.reason!=='finish' || run.offTime>slide || !poweredExit(run) ? null :
-    tidy && gap <= medals.PERFECT ? 'PERFECT' : tidy && gap <= gold ? 'GOLD' :
-    gap <= medals.SILVER ? 'SILVER' : gap <= medals.BRONZE ? 'BRONZE' : null
-  return { gap, medal, get tip() { return advice(run, reference, medal) } }
+    tidy && gap <= cut.PERFECT ? 'PERFECT' : tidy && gap <= cut.GOLD ? 'GOLD' :
+    gap <= cut.SILVER ? 'SILVER' : gap <= cut.BRONZE ? 'BRONZE' : null
+  return { gap, medal, get tip() { return (run.legs?coach:advice)(run, reference, medal) } }
+}
+
+// Name the corner that ended a linked run, or the one that cost the most.
+function coach(run, reference, medal) {
+  if(medal==='PERFECT') return 'THAT WAS THE LINE'
+  const {legs}=run, last=legs.length-1
+  if(run.reason==='finish') {
+    const lazy=legs.findIndex(leg=>leg.inputs.length<3)
+    if(lazy>=0) return 'CORNER '+(lazy+1)+' NEEDS GAS'
+    if(run.offTime) return 'STAY ON THE ROAD FOR GOLD'
+    const gaps=splitGaps(run,reference), worst=gaps.indexOf(Math.max(...gaps))
+    return 'CORNER '+(worst+1)+' COST '+Math.max(0.01,gaps[worst]).toFixed(2)+' S'
+  }
+  // Compare where each input came, allowing for a different arrival speed.
+  const [brake,turn]=legs[last].marks, [plannedBrake,plannedTurn]=reference.legs[last].marks
+  const brakes=reference.track.wet?6.4:7.5
+  const late=brake && brake[0]-plannedBrake[0]-(plannedBrake[1]**2-brake[1]**2)/(2*brakes)
+  const fix=!brake || late>1.5?'BRAKE EARLIER':!turn?'RELEASE TO TURN':
+    run.peakInside>tyreLimit(reference.track)?'TURN IN LATER':turn[1]>plannedTurn[1]+0.4?'HOLD LONGER':
+    turn[0]>plannedTurn[0]+4?'RELEASE SOONER':'WAIT FOR GAS'
+  return 'CORNER '+(last+1)+' '+fix
 }
 
 function advice(run, reference, medal) {

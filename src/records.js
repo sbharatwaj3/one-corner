@@ -6,7 +6,10 @@ const settingsKey='one-corner.settings'
 const indexKey='one-corner.days'
 const campaignKey='one-corner.campaign'
 const rank={PERFECT:4,GOLD:3,SILVER:2,BRONZE:1}
-export const stars=result=>Math.min(3,rank[result?.medal]||0)
+// Raise this when the car or the cutoffs change, so old times are not compared
+// with new ones. Stars already won always stay.
+export const rules=2
+export const stars=result=>Math.min(3,Math.max(rank[result?.medal]||0,rank[result?.kept]||0))
 
 export function bestFinish(slots) {
   return slots.filter(r=>r?.reason==='finish').sort((a,b)=>
@@ -15,8 +18,8 @@ export function bestFinish(slots) {
 
 function validResult(r) {
   return ['finish','wide','inside','stopped','timeout'].includes(r?.reason) &&
-    Number.isFinite(r.time) && r.time>0 && r.time<=15 &&
-    Number.isFinite(r.speed) && r.speed>=0 && r.speed<=130 &&
+    Number.isFinite(r.time) && r.time>0 && r.time<=45 &&
+    Number.isFinite(r.speed) && r.speed>=0 && r.speed<=160 &&
     (r.medal==null || (r.reason==='finish' && typeof r.medal==='string' && Object.hasOwn(rank,r.medal)))
 }
 
@@ -97,10 +100,10 @@ export function dailyBook(storage) {
     return results
   }
   function finishRound(round,result) {
-    const results=campaign()
-    const best=bestFinish([results[round],result])
-    if(best!==result) return
-    put(campaignKey,JSON.stringify({...results,[round]:result}))
+    const results=campaign(), old=results[round]
+    if(old?.rules===rules && bestFinish([old,result])!==result) return
+    const kept=[old?.kept,old?.medal].sort((a,b)=>(rank[b]||0)-(rank[a]||0))[0]
+    put(campaignKey,JSON.stringify({...results,[round]:{...result,rules,...(kept && {kept})}}))
   }
   function numbers() {
     const days=new Set()

@@ -6,7 +6,7 @@
 // Give a comma-separated list of seeds to solve just those.
 import { replay, HZ } from '../src/simulation.js'
 import { compare, searchLine, medals } from '../src/reference.js'
-import { week, sequence, title, buildTrack, usable } from '../src/daily.js'
+import { week, sequence, title, buildTrack, usable, lean } from '../src/daily.js'
 
 // A decent player, about 50 ms off on every input, should find gold within
 // three tries this often, from Monday to Sunday.
@@ -35,9 +35,7 @@ function solve(seed) {
   title(pick)
   const ref=searchLine(buildTrack(shape,catches,pick))
   if(!usable(ref)) return
-  // Daily cues point halfway to the best line. If they marked only the safe
-  // line, a precise player would do worse than a lucky one.
-  if(day) ref.inputs=ref.inputs.map((n,i)=>Math.round((n+ref.best.inputs[i])/2))
+  ref.inputs=lean(ref.inputs,ref.best.inputs)
   ref.gold=medals.GOLD
   const cued=replay(ref.inputs,undefined,ref.track)
   const {gap,medal}=compare(cued,ref)
@@ -57,7 +55,7 @@ function solve(seed) {
     const {medal}=compare(run,ref)
     tally[medal]=(tally[medal] || 0)+1
   }
-  if((tally.null || 0)>75 || (tally.PERFECT || 0)>30) return
+  if((tally.null || 0)>75 || (tally.PERFECT || 0)>45) return
   if(day) {
     const steady=threeTries(ref,50,seed+1e6,300)
     if(steady>wanted+0.13 || steady<wanted-0.12) return

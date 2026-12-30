@@ -102,13 +102,15 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
 ## Scoring & Physics
 
 - **Independent simulation:** Runs at a fixed **120 steps per second** (`120 Hz`), completely decoupled from drawing, audio, menus, and storage. Display refresh rates (30/60/120 Hz) do not affect outcomes.
-- **Bounded runs:** Every run resolves within **15 seconds** (finish, ran wide, cut inside, stopped, or time up). A run that can no longer finish ends early.
+- **Bounded runs:** Every single-corner run resolves within **15 seconds**, and a linked run within **45** (finish, ran wide, cut inside, stopped, or time up). A run that can no longer finish ends early.
 - **Perfect line:** For every corner, One Corner searches input timings through the same simulation to find the fastest clean line. Medals are measured from it.
 - **Medals** (seconds behind the perfect line, compared to the hundredth):
-  - **Perfect:** `0.02`, clean
+  - **Perfect:** `0.03`, clean
   - **Gold:** `0.20`, clean. On the daily it tightens through the week, down to about `0.04`.
   - **Silver:** `0.40`
   - **Bronze:** `0.95`
+  - A run of three linked corners allows more: Perfect `0.15`, Gold `0.17` to `0.26`, Silver `1.00`, Bronze `3.00`.
+  - The cues sit close to the perfect line but not on it, so precise timing earns Perfect far more often than luck does.
   - A short slide off the road (up to 0.6 s) costs the gold, not the run.
 - **Result screen:** Your amber line over the perfect line, exit speed and time to the hundredth, the gap, the distance to the next medal, one timing tip with an amount, and Try Again, Menu or Next, and Share.
 
@@ -133,7 +135,7 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
   | Friday | Double | Curb | No NOW cue |
   | Saturday | Chicane | Curb, narrow | Trackside boards only |
   | Sunday | S-bend | Wet, curb, bumps | Trackside boards only |
-- Each weekday has at least 59 solved corners in `src/checked.js`, so the calendar starts to repeat after about 13 months. Add rows with `scripts/find-corners.mjs`.
+- Each weekday has at least 58 solved corners in `src/checked.js`, so the calendar starts to repeat after about 13 months. Add rows with `scripts/find-corners.mjs`.
 - Entering **Daily Corner** locks that day's corner number so midnight cannot move an active run.
 - Each daily corner allows **3 tries**. A try is spent immediately at **GO** (including restarts from Pause) and persisted right away. Pausing before GO or opening help never spends a try.
 - After 3 tries, the **Daily Best** screen displays your best finish (best medal, then fastest time), a countdown to the next **local midnight** (DST-safe on 23- and 25-hour days), and a button to Practice.
@@ -142,7 +144,7 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
 
 ## Campaign
 
-Twelve rounds, unlimited tries. Bronze, silver and gold give 1, 2 and 3 stars, and stars open later rounds. Every catch the daily uses is taught here first. In the campaign, practice and the daily, a ghost of your best run drives with you.
+Eighteen rounds on two pages, unlimited tries. Bronze, silver and gold give 1, 2 and 3 stars, and stars open later rounds. The countdown fades as you go: rounds 1-4 show the NOW cue, 5-8 only the bar, 9-12 only the trackside boards. Every catch the daily uses is taught here first. In the campaign, practice and the daily, a ghost of your best run drives with you.
 
 The catches keep the same three controls:
 
@@ -151,6 +153,10 @@ The catches keep the same three controls:
 - **Wet:** less grip everywhere.
 - **Narrow:** less road to use.
 - **S-bend, chicane, double:** two corners driven with one brake, one turn-in and one tap of gas.
+
+Rounds 13 to 18 link **three corners in one run** of about 30 seconds. You brake, turn in and tap for gas once per corner, and your speed, position and angle carry into the next one. The cues follow the speed you arrive with. A green line ends each corner and shows what it cost you, and the result names the corner that cost the most.
+
+Stars you already earned stay yours when the rules change; the first new finish in a round replaces the old time.
 
 ## Local Storage & Privacy
 

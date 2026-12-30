@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {dailyCorner,campaignCorner,practiceCorner,week,weekdayOf,weekly} from '../../src/daily.js'
 import {checked,drills} from '../../src/checked.js'
 import {rounds,needed} from '../../src/campaign.js'
-import {HZ,replay,makeCourse,pointAt,road,corners} from '../../src/simulation.js'
-import {compare,findReference} from '../../src/reference.js'
+import {HZ,replay,makeCourse,pointAt,road,corners,toMap,fromMap,onMap,createCar,act,step} from '../../src/simulation.js'
+import {compare,cuesFor,splitGaps,findReference} from '../../src/reference.js'
 import {navigation,resultLine} from '../../src/navigation.js'
 import {dailyBook,stars} from '../../src/records.js'
 import {display,chase} from '../../src/ui.js'
@@ -29,9 +29,11 @@ function run(game,id,ticks) {
   game.activate(id,game.now)
   while(game.state.screen==='countdown') game.tick(game.now+=50)
   const origin=game.state.run.origin
-  ticks.forEach((n,i)=>game.input('Space',i!==1,origin+n*1000/HZ+0.01))
-  if(ticks.length===3) game.input('Space',false,origin+ticks[2]*1000/HZ+1)
-  game.now=origin+16000
+  ticks.forEach((n,i)=>{
+    game.input('Space',i%3!==1,origin+n*1000/HZ+0.01)
+    if(i%3===2) game.input('Space',false,origin+n*1000/HZ+1)
+  })
+  game.now=origin+(game.state.reference.track.legs?46000:16000)
   game.tick(game.now)
   game.tick(game.now+=3000)
   assert.equal(game.state.screen,'result')
@@ -79,8 +81,8 @@ test('gold gets rarer from Monday to Sunday and precision always pays',()=>{
     assert.ok(steady>decent && decent>loose,[day,steady,decent,loose].join(' '))
     return decent
   })
-  assert.ok(golds[0]>golds[3]+0.08 && golds[3]>golds[6],golds.join(' '))
-  assert.ok(golds[0]<0.55 && golds[6]<0.25)
+  assert.ok(golds[0]>golds[3]+0.04 && golds[3]>golds[6],golds.join(' '))
+  assert.ok(golds[0]<0.45 && golds[6]<0.25)
 })
 
 test('sequences measure the road through both bends, and catches change the drive',()=>{
@@ -125,8 +127,8 @@ test('campaign stars open rounds, survive a reload and never touch the daily',()
     assert.equal(state.stars,total)
     if(n===1) assert.equal(state.opened,2)
     ui=view.draw(state)
-    assert.equal(ui.controls[1].id,n<12?'next':'rounds')
-    if(n<12) {
+    assert.equal(ui.controls[1].id,n<rounds.length?'next':'rounds')
+    if(n<rounds.length) {
       activate('next')
       assert.equal(state.round,n+1)
     }
@@ -134,14 +136,14 @@ test('campaign stars open rounds, survive a reload and never touch the daily',()
     if(state.screen==='preview') activate('back')
     assert.equal(state.screen,'campaign')
   }
-  assert.ok(needed(12)<=11*3)
-  assert.match(resultLine({...state,run:{car:{result:{reason:'wide',time:5,speed:90,inputs:[1]}}}}),/Campaign round 12/)
+  assert.ok(needed(rounds.length)<=(rounds.length-1)*2)
+  assert.match(resultLine({...state,run:{car:{result:{reason:'wide',time:5,speed:90,inputs:[1]}}}}),/Campaign round 18/)
   // A worse run never costs a star.
   activate('round1')
   run(game,'start',[])
   const again=open({store:game.store})
   again.activate('campaign')
-  assert.equal(again.state.stars,36)
+  assert.equal(again.state.stars,54)
   assert.deepEqual([...game.store.map.keys()].filter(k=>k.includes('daily')),[])
   // One damaged round does not take the rest with it.
   const saved=JSON.parse(game.store.map.get('one-corner.campaign'))
@@ -149,7 +151,7 @@ test('campaign stars open rounds, survive a reload and never touch the daily',()
   game.store.map.set('one-corner.campaign',JSON.stringify(saved))
   const damaged=open({store:game.store})
   damaged.activate('campaign')
-  assert.equal(damaged.state.stars,33)
+  assert.equal(damaged.state.stars,51)
   assert.equal(damaged.state.damaged,true)
   damaged.activate('menu')
   damaged.activate('settings')
@@ -339,7 +341,7 @@ test('the picture fills any size and keeps every control on it',()=>{
 test('the next medal is always named with the distance left',()=>{
   const ref={time:10,gold:0.1}
   const at=(time,more={})=>chase({time,reason:'finish',offTime:0,inputs:[1,2,3],...more},ref)
-  assert.equal(at(10.05),'PERFECT -0.03')
+  assert.equal(at(10.05),'PERFECT -0.02')
   assert.equal(at(10.13),'GOLD -0.03')
   assert.equal(at(10.5),'SILVER -0.10')
   assert.equal(at(11),'BRONZE -0.05')
@@ -388,8 +390,140 @@ test('campaign notes, catches and stars never print over each other',()=>{
   }
   for(const [i,{note,shape,catches}] of rounds.entries()) for(const medal of [null,'BRONZE','PERFECT']) {
     const view=display(false)
-    view.draw({screen:'preview',round:i+1,reference:campaignCorner(i+1),daily:false,run:null,rival:medal && {medal,time:9}})
+    view.draw({screen:'preview',round:i+1,reference:campaignCorner(i+1),daily:false,run:null,results:medal && {[i+1]:{medal,time:9}}})
     assert.ok(shows(view,note),'round '+(i+1)+' '+note)
     assert.ok(shows(view,[shape==='BEND'?'ONE BEND':shape,...catches].join(' / ')),'round '+(i+1)+' catches')
   }
+})
+
+test('the help fades through the campaign, and late gas costs more in the sharper car',()=>{
+  const help=rounds.map(r=>r.help)
+  assert.deepEqual(help.slice(0,12),[2,2,2,2,1,1,1,1,0,0,0,0])
+  assert.deepEqual(help.slice(12),[2,1,1,0,0,0])
+  const cost=(sharp,[brake,turn,gas])=>{
+    const track=makeCourse({degrees:85,radius:55,approach:160,exit:35,sharp})
+    const time=n=>replay([brake,turn,gas+n],undefined,track).time
+    return time(36)-time(0)
+  }
+  const inputs=[340,440,1010]
+  assert.ok(cost(true,inputs)>1.25*cost(undefined,inputs))
+  assert.ok(rounds.every((_,i)=>campaignCorner(i+1).track.sharp) && !dailyCorner(weekly-1).track.sharp)
+})
+
+const linkedRounds=rounds.map((r,i)=>r.legs?i+1:0).filter(Boolean)
+test('linked corners join without a jump and their roads never touch',()=>{
+  assert.equal(linkedRounds.length,6)
+  for(const n of linkedRounds) {
+    const {track,inputs}=campaignCorner(n), {legs}=track
+    assert.equal(legs.length,3)
+    const roads=legs.map((leg,k)=>{
+      const [x,y]=pointAt(leg,corners(leg)+leg.exit,0), next=legs[k+1]
+      if(next) {
+        const [u,v]=toMap(leg,x,leg.direction*y), [a,b]=toMap(next,next.start,0)
+        assert.ok(Math.hypot(u-a,v-b)<1e-6)
+        const back=fromMap(next,u,v)
+        assert.ok(Math.hypot(back[0]-next.start,back[1])<1e-6)
+      }
+      return Array.from({length:Math.floor((leg.approach+corners(leg)+leg.exit)/8)},(_,i)=>{
+        const [u,v]=pointAt(leg,8*i-leg.approach,0)
+        return toMap(leg,u,leg.direction*v)
+      })
+    })
+    for(const [x,y] of roads[0]) for(const [u,v] of roads[2]) assert.ok(Math.hypot(x-u,y-v)>70,'round '+n)
+    // The car on the map moves smoothly, and speed carries over each line.
+    const car=createCar(track)
+    let next=0,last=onMap(car)
+    while(!car.result) {
+      if(inputs[next]===car.tick && act(car,car.inputs.length===1?'up':'down')) next++
+      const before=car.speed
+      step(car)
+      const now=onMap(car)
+      assert.ok(Math.hypot(now.x-last.x,now.y-last.y)<0.4 && Math.abs(now.heading-last.heading)<0.03)
+      assert.ok(Math.abs(car.speed-before)<0.2)
+      last=now
+    }
+    assert.equal(next,9)
+    assert.equal(car.result.reason,'finish')
+    assert.equal(car.result.legs.length,3)
+  }
+})
+
+test('a linked run scores every corner, needs all nine inputs and names the costly one',()=>{
+  for(const n of linkedRounds) {
+    const ref=campaignCorner(n), {track}=ref
+    const best=replay(ref.best.inputs,undefined,track), cued=replay(ref.inputs,undefined,track)
+    assert.equal(compare(best,ref).medal,'PERFECT')
+    assert.ok(golden(compare(cued,ref).medal),'round '+n)
+    const gaps=splitGaps(cued,ref)
+    assert.ok(Math.abs(gaps.reduce((a,b)=>a+b)-(cued.time-best.time))<1e-9)
+    assert.equal(replay([],undefined,track).reason,'wide')
+    // Never touching the gas in the last corner cannot win a medal.
+    const lazy=replay(ref.inputs.slice(0,8),undefined,track)
+    assert.equal(compare(lazy,ref).medal,null)
+  }
+  const ref=campaignCorner(linkedRounds[0])
+  const late=ref.inputs.slice()
+  late[8]+=60
+  assert.match(compare(replay(late,undefined,ref.track),ref).tip,/^CORNER 3 COST 0\.\d\d S$/)
+  const missed=ref.inputs.slice(0,3).concat(ref.inputs[3]+150,ref.inputs[4]+170)
+  assert.equal(compare(replay(missed,undefined,ref.track),ref).tip,'CORNER 2 BRAKE EARLIER')
+})
+
+test('cues in later corners follow the speed you arrive with',()=>{
+  const ref=campaignCorner(linkedRounds[0])
+  const car=createCar(ref.track)
+  let next=0
+  while(car.leg===0) {
+    if(ref.inputs[next]===car.tick && act(car,car.inputs.length===1?'up':'down')) next++
+    step(car)
+  }
+  const planned=cuesFor(car,ref)[0]
+  assert.ok(Math.abs(planned-ref.inputs[3])<=12)
+  assert.ok(cuesFor({...car,speed:car.speed-3},ref)[0]>planned+30)
+  assert.ok(cuesFor({...car,speed:car.speed+2},ref)[0]<planned-15)
+})
+
+test('a stray tap after a split does not brake, and a linked ghost and splits show',()=>{
+  const game=open(), {state,activate,store}=game
+  store.map.set('one-corner.campaign',JSON.stringify(Object.fromEntries(rounds.slice(0,12).map((_,i)=>[i+1,{reason:'finish',time:9,speed:110,medal:'GOLD'}]))))
+  activate('campaign')
+  assert.equal(state.page,1)
+  activate('page')
+  assert.equal(state.page,0)
+  const n=linkedRounds[0]
+  activate('round'+n)
+  assert.ok(golden(run(game,'start',inputsOf(state.reference)).medal))
+  for(const tall of [false,true]) {
+    const {controls,announcement}=display(tall).draw(state)
+    assert.match(announcement,/CORNER \d COST|THAT WAS THE LINE/)
+    assert.ok(controls.some(c=>c.id==='next'))
+  }
+  activate('retry',game.now)
+  game.tick(game.now+=3000)
+  assert.ok(state.ghost.length>600)
+  const {origin}=state.run, at=tick=>origin+tick*1000/HZ+0.01
+  state.reference.inputs.slice(0,3).forEach((tick,i)=>game.input('Space',i!==1,at(tick)))
+  game.input('Space',false,at(state.reference.inputs[2]+3))
+  const line=state.reference.legs[0].tick
+  game.tick(at(line+4))
+  assert.equal(state.run.car.leg,1)
+  game.input('Space',true,at(line+8))
+  assert.equal(state.early,true)
+  assert.deepEqual(state.run.car.inputs,[])
+})
+
+test('stars won under the old rules stay, and the first new time replaces the old one',()=>{
+  const store=storage([['one-corner.campaign',JSON.stringify({1:{reason:'finish',time:7,speed:110,medal:'GOLD',inputs:[1,2,3]}})]])
+  const book=dailyBook(store)
+  assert.equal(stars(book.campaign()[1]),3)
+  const slow={reason:'finish',time:9.5,speed:100,medal:'BRONZE',inputs:[1,2,3]}
+  book.finishRound(1,slow)
+  assert.equal(book.campaign()[1].time,9.5)
+  assert.equal(stars(book.campaign()[1]),3)
+  book.finishRound(1,{...slow,time:9.7})
+  assert.equal(book.campaign()[1].time,9.5)
+  book.finishRound(1,{...slow,time:9.1,medal:'SILVER'})
+  assert.equal(book.campaign()[1].medal,'SILVER')
+  assert.equal(stars(dailyBook(store).campaign()[1]),3)
+  assert.equal(book.damaged,false)
 })

@@ -1,9 +1,9 @@
 import { Run, Lesson } from './run.js'
-import { compare, signed } from './reference.js'
+import { compare, signed, legCount } from './reference.js'
 import { impact, revealDuration } from './ui.js'
 import { dailyCorner, practiceCorner, campaignCorner, cornerNumber } from './daily.js'
-import { dailyBook, bestFinish, stars } from './records.js'
-import { rounds, needed } from './campaign.js'
+import { dailyBook, bestFinish, stars, rules } from './records.js'
+import { rounds, needed, solo } from './campaign.js'
 import { HZ, replay } from './simulation.js'
 
 export {cornerNumber}
@@ -22,7 +22,7 @@ export function resultLine(state) {
 // Drive a saved run again, one point every 4 ticks, to race against it.
 function ghostOf(best,track) {
   const {inputs}=best || {}
-  if(!Array.isArray(inputs) || inputs.length!==3 || !inputs.every(Number.isSafeInteger)) return null
+  if(!Array.isArray(inputs) || inputs.length!==3*legCount(track) || !inputs.every(Number.isSafeInteger)) return null
   const trace=[]
   replay(inputs,trace,track)
   return trace
@@ -59,7 +59,9 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     // Offer the first open round without a full set of stars.
     const open=rounds.map((_,i)=>i+1).filter(n=>needed(n)<=state.stars)
     const next=open.find(n=>!state.results[n]) || open.find(n=>stars(state.results[n])<3) || 1
-    show('campaign',focus || 'round'+next)
+    const target=focus || 'round'+next
+    state.page=Number(target.slice(5))>solo?1:0
+    show('campaign',target)
   }
   function round(number) {
     loadCampaign()
@@ -67,7 +69,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     state.daily=false
     state.round=number
     state.reference=campaignCorner(number)
-    state.rival=state.results[number]
+    const best=state.results[number]
+    state.rival=best?.rules===rules?best:undefined
     state.run=null
     show('preview','start')
   }
@@ -304,6 +307,10 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'daily': dailyPreview(); break
       case 'practice': return state.learned?practice():lesson(now)
       case 'campaign': return state.learned?campaign():lesson(now,'campaign')
+      case 'page':
+        state.page=1-state.page
+        notify('page')
+        break
       case 'rounds': campaign('round'+state.round); break
       case 'next': round(state.round+1); break
       case 'lesson': lesson(now); break
@@ -448,7 +455,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
           updateRecord(slots)
         }
         const {track,inputs}=state.reference
-        state.run=new Run(goAt,track,inputs[0]-HZ)
+        state.run=new Run(goAt,track,inputs[0]-HZ,state.reference)
         state.ghost=ghostOf(state.daily?state.best:state.rival,track)
       }
       state.regrip=state.run.car.inputs.length===1

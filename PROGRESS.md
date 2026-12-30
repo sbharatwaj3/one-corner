@@ -1,10 +1,13 @@
 # One Corner — campaign and weekly calendar
 
 - `src/daily.js` keeps the original corners for days 1-364 (frozen in `tests/fixtures/days-2026.json`). From day 365 it rebuilds solved corners from `src/checked.js`, one list per weekday. Never reorder a list: a date must keep its corner.
-- `scripts/find-corners.mjs <weekday 0-6> <count> <first seed>` finds more rows and sets each gold cutoff. A simulated player with 50 ms of timing error wins gold within three tries on about 75% of Mondays and 35% of Sundays.
-- `src/campaign.js` holds the 12 rounds and the stars each needs. Best runs live in `one-corner.campaign`.
+- `scripts/find-corners.mjs <weekday 0-6> <count> <first seed>` finds more rows and sets each gold cutoff. A simulated player with 50 ms of timing error wins gold on about 29% of tries on a Monday and 15% on a Sunday.
+- `src/campaign.js` holds the 18 rounds and the stars each needs. Rounds 13-18 link three corners; `scripts/find-linked.mjs` solves them.
+- A linked run is a chain of ordinary corners (`chain` in `src/simulation.js`). Each leg has its own coordinates and a `place` on the shared map; `handover` moves the car from one to the next. A run is 9 input ticks.
+- Corners from `buildTrack` use the `sharp` car: stronger throttle, more drag off the gas, a higher top speed. The lesson and dailies before #365 keep the old one.
+- `rules` in `src/records.js` marks results. Raise it when times stop being comparable: old stars stay, old times go. Best runs live in `one-corner.campaign`.
 - `src/simulation.js` adds wet, bumps, tall curbs, narrow road and a second bend, all optional per track. The three controls and the original single-bend physics are unchanged.
-- `src/reference.js` measures medals from the best clean line (`reference.best`). The line that places the cues (`reference.inputs`) sits between it and the safest line.
+- `src/reference.js` measures medals from the best clean line (`reference.best`). The line that places the cues (`reference.inputs`) sits 70% of the way from the safest line to it.
 - `src/arrows.js` moves the highlight by position on screen.
 - A failure anywhere returns to the title (`rescue`), and the next frame is requested before the current one is drawn, so one error cannot stop the game.
 

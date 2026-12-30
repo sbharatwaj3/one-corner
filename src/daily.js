@@ -1,9 +1,9 @@
-import { HZ, makeCourse, replay } from './simulation.js'
+import { HZ, makeCourse, chain, replay } from './simulation.js'
 import { findReference, searchLine, polish, compare, medals } from './reference.js'
 import { rounds } from './campaign.js'
 import { checked, drills } from './checked.js'
 
-export const generation=2
+export const generation=3
 // The harder weekly calendar starts on December 31, 2026. Every earlier
 // date keeps the corner it always had.
 export const weekly=365
@@ -91,7 +91,7 @@ const hazards={
 export function buildTrack(shape,catches,pick,name) {
   const direction=pick(2)?1:-1
   const parts=catches.map(id=>hazards[id](pick))
-  return makeCourse(Object.assign(shapes[shape](pick),...parts,{direction,name}))
+  return makeCourse(Object.assign(shapes[shape](pick),...parts,{direction,name,sharp:true}))
 }
 
 export function usable(ref) {
@@ -116,17 +116,32 @@ export const week=[
 ]
 export const weekdayOf=number=>((number+2)%7+7)%7
 
+// Cues lean from the safe line towards the best one. If they marked only the
+// safe line, a precise player would do worse than a lucky one.
+export const lean=(safe,best,share=0.7)=>safe.map((n,i)=>Math.round(n+(best[i]-n)*share))
+
+function drive(inputs,track) {
+  const trace=[]
+  return {...replay(inputs,trace,track),trace}
+}
+
 // Rebuild a corner that was solved ahead of time.
 function solved(shape,catches,[seed,b,t,g,b2,t2,g2,gold],name) {
   const pick=sequence(seed)
   const own=title(pick)
   const track=buildTrack(shape,catches,pick,name || own)
-  const drive=inputs=>{
-    const trace=[]
-    const {time,speed}=replay(inputs,trace,track)
-    return {inputs,time,speed,trace}
-  }
-  return {...drive([b,t,g]),best:drive([b2,t2,g2]),gold:gold/100,track,shape,catches,generation}
+  return {...drive([b,t,g],track),best:drive([b2,t2,g2],track),gold:gold/100,track,shape,catches,generation}
+}
+
+// Three corners in one run: [direction, degrees, radius, approach, exit] each.
+export function linkedTrack(legs,catches,name) {
+  const shared=Object.assign({name,sharp:true},...catches.map(id=>hazards[id](()=>7)))
+  return chain(legs.map(([direction,degrees,radius,approach,exit])=>
+    ({direction,degrees,radius,approach,exit})),shared)
+}
+function linked({name,shape,catches,legs,cues,best,gold}) {
+  const track=linkedTrack(legs,catches,name)
+  return {...drive(cues,track),best:drive(best,track),gold:gold/100,track,shape,catches,generation}
 }
 
 export function dailyCorner(number) {
@@ -139,8 +154,8 @@ export function dailyCorner(number) {
 }
 
 export function campaignCorner(round) {
-  const {name,shape,catches,help,row}=rounds[round-1]
-  return {...solved(shape,catches,row,name),round,help}
+  const it=rounds[round-1]
+  return {...(it.legs?linked(it):solved(it.shape,it.catches,it.row,it.name)),round,help:it.help}
 }
 
 // Mostly fresh single bends, with a solved sequence every third time.
@@ -154,8 +169,10 @@ export function practiceCorner(previous,seed=Math.floor(Math.random()*2**31)) {
     } else {
       const catches=Object.keys(hazards).filter(()=>pick(4)===0).slice(0,2)
       const name=title(pick)
-      ref={...searchLine(buildTrack('BEND',catches,pick,name)),shape:'BEND',catches,generation}
-      if(!ref.track || !usable(ref)) continue
+      const line=searchLine(buildTrack('BEND',catches,pick,name))
+      if(!usable(line)) continue
+      ref={...line,...drive(lean(line.inputs,line.best.inputs),line.track),shape:'BEND',catches,gold:0.12,generation}
+      if(!['PERFECT','GOLD'].includes(compare(ref,ref).medal)) continue
     }
     if(ref.track.name!==previous?.name) return ref
   }

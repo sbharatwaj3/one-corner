@@ -133,7 +133,8 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
   })
   const cases = [
     [10.024, 'PERFECT', '+0.02 S'],
-    [10.026, 'GOLD', '+0.03 S'],
+    [10.034, 'PERFECT', '+0.03 S'],
+    [10.036, 'GOLD', '+0.04 S'],
     [10.200, 'GOLD', '+0.20 S'],
     [10.204, 'GOLD', '+0.20 S'],
     [10.206, 'SILVER', '+0.21 S'],

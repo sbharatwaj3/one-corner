@@ -140,7 +140,7 @@ for (const [i,tick] of ref.inputs.entries()) {
 key('keyup')
 advance(start+13000)
 settled()
-assert.match(controls['[role=status]'].textContent,/GOLD/)
+assert.match(controls['[role=status]'].textContent,/GOLD|PERFECT/)
 innerWidth=390
 innerHeight=844
 window.fire('resize')
@@ -203,7 +203,7 @@ for(const touch of [true,false]) {
   if(touch) click('skip')
   else tap()
   settled()
-  assert.match(controls['[role=status]'].textContent,/GOLD/)
+  assert.match(controls['[role=status]'].textContent,/GOLD|PERFECT/)
   const still=lastFrame.slice()
   advance(now+1600)
   assert.deepEqual(lastFrame,still)

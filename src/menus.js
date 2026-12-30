@@ -2,8 +2,8 @@ import {ink,tar,white,mint,gold,red,pine} from './pixels.js'
 import {drawCar} from './scene.js'
 import {vista} from './vista.js'
 import {calendarDate,week,weekdayOf} from './daily.js'
-import {rounds,needed} from './campaign.js'
-import {stars} from './records.js'
+import {rounds,needed,solo} from './campaign.js'
+import {stars,rules} from './records.js'
 
 export function plate(p,x,y,w,h,c) {
   p.box(x+2,y,w-4,h,c)
@@ -114,7 +114,8 @@ function storageWarning(state) {
 function catchList({shape='BEND',catches=[]}) {
   return [shape==='BEND'?'ONE BEND':shape,...catches]
 }
-function turning({degrees,direction,second}) {
+function turning({degrees,direction,second,legs}) {
+  if(legs) return legs.map(leg=>leg.direction<0?'R':'L').join('-')
   const [first,then]=direction<0?['RIGHT','LEFT']:['LEFT','RIGHT']
   return second?first+'-'+(second.turn<0?then:first):degrees+'° '+first
 }
@@ -123,13 +124,13 @@ function pips(p,number,x,y) {
   for(let i=0;i<7;i++) p.box(x+i*4,y,3,7,i<=weekdayOf(number)?i>4?red:gold:tar)
 }
 
-export function preview(p,ui,{daily,round,number,used,reference,temporary,rival}) {
+export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,results}) {
   const tall=p.width===180
   const {track,help=2}=reference
   const {name,direction}=track
-  const right=direction<0
+  const right=direction<0 && !track.legs
   const turn=turning(track)
-  const mode=daily?'DAILY #'+number:round?'ROUND '+round+'/12':'PRACTICE'
+  const mode=daily?'DAILY #'+number:round?'ROUND '+round+'/'+rounds.length:'PRACTICE'
   const list=catchList(reference)
   const best=rival?'BEST '+(rival.medal || rival.time.toFixed(2)+' S'):'UNLIMITED'
   const tries=daily?'TRY '+(used+1)+' OF 3':best
@@ -150,7 +151,7 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival}
     p.text(turn,x+panelWidth-6*turn.length,y+3)
     p.text(list.join(' / '),x,y+36,gold)
     if(!round) p.text(tries,x,y+48,mint)
-    else if(rival) starRow(p,rival,x+panelWidth-20,y+36)
+    else if(stars(results?.[round])) starRow(p,results[round],x+panelWidth-20,y+36)
   }
   if(daily) pips(p,number,tall?x:x+66,y+(tall?99:48))
   if(daily && temporary) p.text('NO SAVES',tall?x+31:x+113,y+(tall?99:48),red)
@@ -182,12 +183,12 @@ export function starRow(p,result,x,y) {
 function campaignScreen(p,ui,state) {
   const tall=p.width===180
   const {text}=p
-  const {results,stars:total,focus}=state
-  text(total+'/36',tall?112:220,15,gold)
+  const {results,stars:total,focus,page=0}=state, most=3*rounds.length
+  text(total+'/'+most,tall?112:220,15,gold)
   star(p,tall?144:252,15,gold)
   const w=tall?50:46,h=tall?43:41
-  rounds.forEach((_,i)=>{
-    const n=i+1,id='round'+n,open=needed(n)<=total
+  rounds.slice(page*solo,(page+1)*solo).forEach((_,i)=>{
+    const n=page*solo+i+1,id='round'+n,open=needed(n)<=total
     const x=tall?10+i%3*55:10+i%6*51, y=tall?38+Math.floor(i/3)*48:36+Math.floor(i/6)*46
     const on=open && ui.lit(id)
     plate(p,x,y,w,h,on?mint:open?tar:ink)
@@ -203,7 +204,7 @@ function campaignScreen(p,ui,state) {
       text(needed(n),x+w/2-(needed(n)>9?10:7),y+28,tar)
       star(p,x+w/2+4,y+28,tar)
     }
-    ui.add(id,[x,y,w,h],'ROUND '+n+' / '+(open?rounds[i].name+' / '+stars(results[n])+' STARS':'NEEDS '+needed(n)+' STARS'),!open)
+    ui.add(id,[x,y,w,h],'ROUND '+n+' / '+(open?rounds[n-1].name+' / '+stars(results[n])+' STARS':'NEEDS '+needed(n)+' STARS'),!open)
   })
   const picked=Number(/^round(\d+)$/.exec(focus)?.[1])
   const y=tall?235:131
@@ -213,12 +214,16 @@ function campaignScreen(p,ui,state) {
     const list=catchList(it).join(' / ')
     text(list,tall?10:310-list.length*6,tall?y+12:y)
     text(it.note,10,y+(tall?24:12),mint)
-    const line=best?best.time.toFixed(2)+' S':''
-    if(best) text(line,tall?170-line.length*6:310-line.length*6,tall?y:y+12)
-  } else text('STARS OPEN THE NEXT ROUNDS',10,y,gold)
-  ui.button('back',tall?[10,282,160,26]:[234,152,76,22],'BACK')
-  if(!tall) text('GOLD *** SILVER ** BRONZE *',10,160)
-  ui.announcement='Campaign. '+total+' of 36 stars. '+
+    const line=best?.time.toFixed(2)+' S'
+    if(best?.rules===rules) text(line,tall?170-line.length*6:310-line.length*6,tall?y:y+12)
+  } else text(page?'LINKED CORNERS':'STARS OPEN THE NEXT ROUNDS',10,y,gold)
+  const intro=tall?['THREE CORNERS, ONE RUN.','BRAKE, TURN AND GAS','THREE TIMES. A FAST EXIT','CARRIES INTO THE NEXT.']:
+    ['THREE CORNERS, ONE RUN.','BRAKE, TURN AND GAS THREE TIMES.','A FAST EXIT CARRIES INTO THE NEXT.']
+  if(page) intro.forEach((line,i)=>text(line,10,(tall?152:88)+i*13))
+  ui.button('page',tall?[10,282,98,26]:[128,152,102,22],page?'ROUNDS 1-'+solo:'ROUNDS '+(solo+1)+'-'+rounds.length)
+  ui.button('back',tall?[114,282,56,26]:[236,152,74,22],'BACK')
+  if(!tall) text('GOLD: 3 STARS',10,160)
+  ui.announcement='Campaign. '+total+' of '+most+' stars. '+(page?'Linked corners: three corners in one run. ':'')+
     (picked?'Round '+picked+', '+rounds[picked-1].name+'. '+rounds[picked-1].note:'')+storageWarning(state)
 }
 
@@ -388,10 +393,10 @@ function guide(p,ui) {
   const y=tall?173:102
   p.box(10,y,p.width-20,1,tar)
   p.text(tall?'SECONDS OFF PERFECT':'SECONDS BEHIND THE PERFECT LINE',12,y+(tall?8:6),mint)
-  const medals=['PERFECT 0.02','GOLD 0.20','SILVER 0.40','BRONZE 0.95']
+  const medals=['PERFECT 0.03','GOLD 0.20','SILVER 0.40','BRONZE 0.95']
   medals.forEach((label,i)=>p.text(label,tall?12:[12,98,166,242][i],y+(tall?20+i*11:17),[mint,gold,white,red][i]))
-  const notes=tall?['LATE-WEEK GOLD IS TIGHTER.','OFF ROAD: SILVER AT BEST.']:
-    ['DAILY GOLD GETS TIGHTER THROUGH THE WEEK.','OFF ROAD: SILVER AT BEST. PRESS R TO RETRY.']
+  const notes=tall?['LATER GOLDS ARE TIGHTER.','OFF ROAD: SILVER AT BEST.']:
+    ['GOLD GETS TIGHTER IN LATER ROUNDS AND DAYS.','OFF ROAD: SILVER AT BEST. PRESS R TO RETRY.']
   notes.forEach((line,i)=>p.text(line,12,y+(tall?70:28)+i*(tall?12:10)))
   ui.announcement=steps.flat().join(' ')+'. Seconds behind the perfect line. '+medals.join(', ')+'. '+notes.join(' ')
 }

@@ -1,7 +1,7 @@
 import { surface, white, tar, ink, mint, red, gold } from './pixels.js'
-import { layout, scenery, drawCar, path } from './scene.js'
+import { layout, scenery, drawCar, path, numbers } from './scene.js'
 import { createCar, course, HZ } from './simulation.js'
-import { compare, medals, signed } from './reference.js'
+import { compare, cutoffs, cuesFor, splitGaps, legCount, signed } from './reference.js'
 import { rounds, needed } from './campaign.js'
 import { driving } from './driving.js'
 import { plate, menus, modal, buttonsFor, preview, tools, lessonPanel, lessonDone, starRow } from './menus.js'
@@ -62,7 +62,8 @@ function timing(p,tall,car,reference,regrip=false,early=false) {
   text(Math.round(car.speed*3.6),9,9,white,2,true)
   text('KM/H',51,15)
   box(81,8,1,16,tar)
-  text((car.tick/HZ).toFixed(2)+' S',89,12)
+  text((car.tick/HZ).toFixed(2)+' S',89,car.legs?18:12)
+  if(car.legs) text('CORNER '+(car.leg+1)+(tall?'':'/'+car.legs.length),89,6,gold)
   const y=h-(tall?46:32)
   box(0,y,w,h-y,ink)
   const cue=early?'TOO EARLY':regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
@@ -77,11 +78,12 @@ function timing(p,tall,car,reference,regrip=false,early=false) {
   // Later in the week you judge the corner by its boards alone.
   const {help=2}=reference
   if(!help) return
-  const remaining = (reference.inputs[phase]-car.tick)/HZ
+  const marks=cuesFor(car,reference)
+  const remaining = Math.max(0,marks[phase]-car.tick)/HZ
   const now=remaining<=0.18
   const prompt=now?(tall?'NOW':'NOW!'):remaining.toFixed(1)+' S'
-  const start = reference.inputs[phase-1] || 0
-  const fill = Math.min(1,Math.max(0,(car.tick-start)/(reference.inputs[phase]-start)))
+  const start = marks[phase-1] ?? car.splits.at(-1)?.tick ?? 0
+  const fill = Math.min(1,Math.max(0,(car.tick-start)/Math.max(1,marks[phase]-start)))
   const bar=y+(tall?32:24)
   const right=w-x
   if(help<2) {
@@ -181,13 +183,27 @@ function speedDigits(p,digits,x,y,speed,elapsed,done) {
   p.text('.'+part+(tall?'':' KM/H'),units,y+13,gold)
 }
 
+// What each corner cost against the perfect run, such as SPLITS +0.02 +0.31 OUT.
+function splitNote(run,reference) {
+  const gaps=splitGaps(run,reference).map(signed)
+  if(run.reason!=='finish') gaps[gaps.length-1]='OUT'
+  return 'SPLITS '+gaps.join(' ')
+}
+function splitColor(run,reference) {
+  const gaps=splitGaps(run,reference), out=run.reason!=='finish'
+  const worst=out?gaps.length-1:gaps.indexOf(Math.max(...gaps))
+  return i=>i>=gaps.length?tar:i===worst && (out || gaps[i]>0.05)?red:gaps[i]<=0.05?mint:white
+}
+// Panels for a right-hander sit at the bottom. A linked run keeps them on top.
+const lower=track=>track.direction<0 && !track.legs
+
 // How far away the next medal is.
 export function chase(run,reference) {
   const {gap,medal}=compare(run,reference)
   if(run.reason!=='finish' || run.offTime || medal==='PERFECT') return ''
-  const cutoffs={...medals,GOLD:reference.gold ?? medals.GOLD}
-  const next=Object.keys(cutoffs).filter(id=>gap>cutoffs[id]+0.005).at(-1)
-  return next?next+' -'+Math.max(0.01,gap-cutoffs[next]).toFixed(2):''
+  const cut=cutoffs(reference)
+  const next=Object.keys(cut).filter(id=>gap>cut[id]+0.005).at(-1)
+  return next?next+' -'+Math.max(0.01,gap-cut[next]).toFixed(2):''
 }
 
 function results(p,tall,state,reveal,digits) {
@@ -198,8 +214,8 @@ function results(p,tall,state,reveal,digits) {
   const {gap,medal,tip}=compare(r,reference)
   const done=r.reason==='finish'
   const reasons={wide:'RAN WIDE',inside:'CUT INSIDE',stopped:'STOPPED',timeout:'TIME UP'}
-  const heading=medal || reasons[r.reason] || (r.offTime?'OFF ROAD':r.inputs.length<3?'NO GAS':'NO MEDAL')
-  const right=reference.track.direction<0
+  const heading=medal || reasons[r.reason] || (r.offTime?'OFF ROAD':r.inputs.length<3*legCount(reference.track)?'NO GAS':'NO MEDAL')
+  const right=lower(reference.track)
   const x=tall?(right?88:8):10,y=tall?108:(right?60:8)
   if(tall) plate(p,x-6,y-8,97,166,ink)
   else if(right) p.bleed(0,y-6,195,100,ink)
@@ -262,9 +278,10 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
     const on=page=>ui.page=page
     const track=reference?.track || course
     const car=run?.car || createCar(track)
-    const corner=portrait?middle:track.direction<0?bottom:top
+    const corner=portrait?middle:lower(track)?bottom:top
     const menu=['title','campaign','guide','stats','settings','reset','loading','complete'].includes(screen)
-    const fixed=!!(reduced && run && !car.result)
+    // A whole linked run is too small to drive on, so it always scrolls.
+    const fixed=!!(reduced && run && !car.result && !track.legs)
     if(!menu && (view?.track!==track || view.fixed!==fixed)) {
       view=layout(portrait,track,fixed,width,height)
       view.fixed=fixed
@@ -272,6 +289,8 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
       if(!fixed) clean=scenery(view,false)
       drive=null
     }
+    // Draw the big map before GO, not during the first moments of the run.
+    if(track.legs && screen==='countdown') drive??=driving(p,portrait,track,mx,my)
     const revealing=screen==='result' && reveal<revealDuration
     const crossing=revealing && reveal<155 && car.result.reason==='finish'
     if(menu) {
@@ -303,6 +322,12 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
           plate(p,left,top,24,13,ink)
           text('GO!',left+4,top+3,mint)
         }
+        const line=car.splits.at(-1)
+        if(line && car.tick-line.tick<1.4*HZ) {
+          const gap=line.time-reference.best.legs[car.leg-1].time, label=signed(gap)
+          plate(p,cam.x-20,cam.y-34,label.length*6+8,13,ink)
+          text(label,cam.x-16,cam.y-31,gap<=0.05*car.leg?mint:white)
+        }
         on(p)
         ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':cues[car.inputs.length])
       }
@@ -319,13 +344,16 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
           box(lead[0]-2,lead[1]-2,5,5,gold)
           box(lead[0]-1,lead[1]-1,3,3,white)
         }
+        if(track.legs) numbers(p,view,revealing?undefined:splitColor(car.result,reference))
         ui.announcement=results(corner,portrait,state,reveal,digits).announcement
         const under=portrait?middle:low
         if(state.daily && state.used===3) lastTry(under,portrait,state,ui)
-        else if(state.daily) legend(under,portrait,track.direction<0,revealing?'':chase(run.car.result,reference),false)
-        else if(state.opened) legend(under,portrait,track.direction<0,'ROUND '+state.opened+' IS OPEN',false)
-        else legend(under,portrait,track.direction<0,'MAP / ESC OR SWIPE RIGHT',true)
+        else if(state.daily) legend(under,portrait,lower(track),revealing?'':chase(run.car.result,reference),false)
+        else if(state.opened) legend(under,portrait,lower(track),'ROUND '+state.opened+' IS OPEN',false)
+        else if(track.legs) legend(under,portrait,false,revealing?'':splitNote(car.result,reference),true)
+        else legend(under,portrait,lower(track),'MAP / ESC OR SWIPE RIGHT',true)
       } else {
+        if(track.legs) numbers(p,view)
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
         for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
@@ -341,7 +369,7 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         const at=on(corner)
         const goal=chase(run.car.result,reference)
         const left=state.daily?(3-state.used)+' LEFT':goal || 'UNLIMITED'
-        const y=portrait?292:(track.direction<0?125:73),x=portrait?4:10
+        const y=portrait?292:(lower(track)?125:73),x=portrait?4:10
         const bw=portrait?72:84
         const spent=state.daily && state.used>=3
         if(portrait) at.bleed(0,288,180,32,ink)
