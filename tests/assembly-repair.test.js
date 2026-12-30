@@ -184,18 +184,33 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
 
 test('.gitattributes preserves CRLF for Windows launchers and LF for POSIX launcher', async () => {
   const root = new URL('..', import.meta.url)
-  const attrs = await readFile(new URL('.gitattributes', root), 'utf8')
-  const lines = attrs.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
-  const lastIndex = pattern => lines.reduce((idx, line, i) => pattern.test(line) ? i : idx, -1)
+  // Git reads the root file first, then bin/.gitattributes, and the last matching rule wins.
+  // Patterns without a slash match file names; patterns with one are relative to their own file.
+  const rules = []
+  for (const dir of ['', 'bin/']) {
+    const attrs = await readFile(new URL(dir + '.gitattributes', root), 'utf8')
+    for (const line of attrs.split(/\r?\n/).map(line => line.trim())) {
+      if (!line || line.startsWith('#')) continue
+      const [pattern, ...values] = line.split(/\s+/)
+      const source = pattern.replace(/^\//, '').replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')
+      rules.push({ dir, whole: pattern.includes('/'), match: new RegExp('^' + source + '$'), values })
+    }
+  }
+  const effective = path => {
+    const found = {}
+    for (const { dir, whole, match, values } of rules) {
+      if (!match.test(whole ? path.slice(dir.length) : path.split('/').pop())) continue
+      for (const value of values) {
+        const [key, setting = true] = value.split('=')
+        found[key] = setting
+      }
+    }
+    return found
+  }
 
-  const defaultLf = lastIndex(/^\*\s+.*\beol=lf\b/)
-  const cmdCrlf = lastIndex(/^\*\.cmd\s+.*\btext\b.*\beol=crlf\b/)
-  const batCrlf = lastIndex(/^\*\.bat\s+.*\btext\b.*\beol=crlf\b/)
-  const shLf = lastIndex(/^bin\/onecorner\s+.*\btext\b.*\beol=lf\b/)
-
-  assert.ok(cmdCrlf > defaultLf, '*.cmd text eol=crlf must follow * text=auto eol=lf in .gitattributes')
-  assert.ok(batCrlf > defaultLf, '*.bat text eol=crlf must follow * text=auto eol=lf in .gitattributes')
-  assert.ok(shLf >= 0, 'bin/onecorner must pin text eol=lf in .gitattributes')
+  assert.deepEqual(effective('bin/onecorner.cmd'), { text: true, eol: 'crlf' }, 'bin/*.cmd must be checked out as CRLF text')
+  assert.deepEqual(effective('bin/onecorner.bat'), { text: true, eol: 'crlf' }, 'bin/*.bat must be checked out as CRLF text')
+  assert.deepEqual(effective('bin/onecorner'), { text: true, eol: 'lf' }, 'bin/onecorner must be checked out as LF text')
 
   const cmd = await readFile(new URL('bin/onecorner.cmd', root), 'utf8')
   assert.ok(cmd.includes('\r\n'), 'bin/onecorner.cmd must use CRLF line endings')
