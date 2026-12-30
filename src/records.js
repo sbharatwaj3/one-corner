@@ -35,7 +35,22 @@ export function dailyBook(storage) {
       catch { temporary=true }
     }
   }
-  return {read,write,get temporary(){return temporary || !storage}}
+  const lessonKey='one-corner.lesson'
+  function lessonComplete() {
+    if(storage && !memory.has(lessonKey)) {
+      try { return storage.getItem(lessonKey)==='done' }
+      catch { temporary=true }
+    }
+    return memory.has(lessonKey)
+  }
+  function completeLesson() {
+    memory.set(lessonKey,true)
+    if(storage && !temporary) {
+      try { storage.setItem(lessonKey,'done') }
+      catch { temporary=true }
+    }
+  }
+  return {read,write,lessonComplete,completeLesson,get temporary(){return temporary || !storage}}
 }
 
 export function bestFinish(slots) {
