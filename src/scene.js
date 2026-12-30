@@ -14,7 +14,8 @@ export function layout(portrait) {
 
 function forest(p, view, random) {
   const {pixel,box,line} = p
-  const distance = (x,y) => Math.abs(road(...view.world(x,y)).offset)
+  // Measure clearance in screen pixels beyond the striped barriers.
+  const distance = (x,y) => (Math.abs(road(...view.world(x,y)).offset)-30)*(view.scale || 1)
   function tree(x,y,r) {
     for(let i=-3;i<=3;i++) box(x-r+Math.abs(i)+3,y+i,2*r+3-2*Math.abs(i),1,pine)
     box(x-1,y-8,4,9,ink)
@@ -36,9 +37,9 @@ function forest(p, view, random) {
       line(x-2,bottom-2,x-4,bottom,pine)
     }
   }
-  for(let i=0;i<550;i++) {
+  for(let i=0;i<p.width*p.height/105;i++) {
     const x=random(p.width),y=random(p.height)
-    if(distance(x,y)<33) continue
+    if(distance(x,y)<3) continue
     if(random(10)===0) {
       box(x,y,6,2,pine)
       box(x+1,y-2,4,3,tar)
@@ -53,8 +54,8 @@ function forest(p, view, random) {
     for(let x=-8;x<p.width+12;x+=18) {
       const tx = x+random(9), ty=y+random(8)
       const radius = 7+random(5)
-      if(distance(tx,ty)<38 || distance(tx,ty-2*radius)<32 ||
-        distance(tx,ty-3*radius)<31 || random(10)<2) continue
+      if(distance(tx,ty)<8 || distance(tx,ty-2*radius)<2 ||
+        distance(tx,ty-3*radius)<1 || random(10)<2) continue
       tree(tx,ty,radius)
     }
   }
@@ -89,7 +90,7 @@ function signs(p,view,boards) {
   const {project,portrait}=view
   const {box,pixel,text}=p
   for (const n of boards ? [100,60,30] : []) {
-    const [x,y]=project(course.bend-n,30)
+    const [x,y]=project(course.bend-n,view.scale?26:30)
     const w = n===100 ? 11 : 8
     box(x-1,y+5,3,5,ink)
     box(x-w,y-6,2*w+1,13,ink)
@@ -110,7 +111,7 @@ function signs(p,view,boards) {
     }
   }
   for (const a of [0.55,0.85,1.15]) {
-    const [x,y] = project(course.bend+99*Math.sin(a),course.radius-99*Math.cos(a))
+    const [x,y] = project(course.bend+100*Math.sin(a),course.radius-100*Math.cos(a))
     box(x-1,y+4,3,4,ink)
     box(x-8,y-6,17,13,ink)
     box(x-7,y+6,15,1,tar)
@@ -184,9 +185,10 @@ export function drawCar(p, view, car) {
   }
 }
 
-export function path(p, view, points, c, dashed = false) {
+export function path(p, view, points, c, dashed = false, fraction = 1) {
   let last, distance=0
-  for (const pt of points) {
+  for (let i=0;i<points.length*fraction;i++) {
+    const pt=points[i]
     const pos = view.project(...pt)
     if (last) {
       distance+=Math.hypot(pos[0]-last[0],pos[1]-last[1])
@@ -200,4 +202,5 @@ export function path(p, view, points, c, dashed = false) {
     }
     last = pos
   }
+  return last
 }

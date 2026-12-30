@@ -2,6 +2,7 @@ import { surface, white, pine, tar, ink, mint, red, gold } from './pixels.js'
 import { layout, scenery, drawCar, path } from './scene.js'
 import { createCar, HZ } from './simulation.js'
 import { compare } from './reference.js'
+import { driving } from './driving.js'
 
 const cues = ['HOLD TO BRAKE','RELEASE TO TURN','TAP FOR GAS','FULL THROTTLE']
 const accents = [red,gold,mint,mint]
@@ -58,7 +59,7 @@ function title(p,tall) {
   return [13,59,121,21]
 }
 
-function instructions(p,tall,phase) {
+function instructions(p,tall) {
   const {height:h,width:w,box,pixel,text}=p
   const y=h-(tall?30:24)
   box(0,y,w,h-y,ink)
@@ -68,7 +69,6 @@ function instructions(p,tall,phase) {
     const [a,b]=steps[i]
     const c=accents[i]
     if (i) box(tall?i*60:i===1?101:221,y+6,1,h-y-12,tar)
-    if (phase===i) box(x-19,y,38,2,c)
     if (tall) {
       text(a,x-a.length*3,y+6)
       text(b,x-b.length*3,y+17,c)
@@ -94,29 +94,40 @@ function instructions(p,tall,phase) {
 }
 
 function timing(p,tall,car,reference) {
+  const {box,text,width:w,height:h}=p
   const phase=car.inputs.length
-  const x=tall?5:12, y=tall?135:10
-  const w=tall?74:143
-  if (tall) plate(p,1,y-9,82,83,ink)
-  else banner(p,181,74)
-  const {box,text}=p
-  const remaining = (reference.inputs[phase]-car.tick)/HZ
   const color=accents[phase]
-  text(Math.round(car.speed*3.6),x,y,white,2)
-  text('KM/H',x+39,y+7,white)
-  text((car.tick/HZ).toFixed(2)+' S',tall?x:x+100,tall?y+20:y+7,white)
-  const baseline=tall?y+35:y+25
-  const cue=tall?['HOLD BRAKE','RELEASE TURN','TAP GAS','FULL GAS'][phase]:cues[phase]
-  text(cue,x,baseline,color)
-  if (phase===3) return
+  banner(p,tall?143:161,32)
+  text(Math.round(car.speed*3.6),9,9,white,2,true)
+  text('KM/H',51,15)
+  box(81,8,1,16,tar)
+  text((car.tick/HZ).toFixed(2)+' S',89,12)
+  const y=h-(tall?46:32)
+  box(0,y,w,h-y,ink)
+  const cue=tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
+  const baseline=y+(tall?11:7)
+  const x=tall?7:13
+  text(cue,x,baseline,color,2,true)
+  if (phase===3) {
+    for(let i=0;i<3;i++) for(let j=-5;j<=5;j++)
+      box(w-47+i*12-Math.abs(j),baseline+7+j,5,1,mint)
+    return
+  }
+  const remaining = (reference.inputs[phase]-car.tick)/HZ
+  const now=remaining<=0.18
+  const prompt=now?(tall?'NOW':'NOW!'):remaining.toFixed(1)+' S'
   const start = reference.inputs[phase-1] || 0
-  const duration = (reference.inputs[phase]-start)/HZ
-  const fill = Math.min(1,Math.max(0,1-remaining/duration))
-  const prompt = remaining<=0.18 ? 'NOW!' : remaining.toFixed(1)+' S'
-  text(prompt,x+w-prompt.length*6,tall?baseline+23:baseline,remaining<=0.18?color:white)
-  box(x,baseline+14,w,5,tar)
-  box(x,baseline+14,Math.round(w*fill),5,color)
-  box(x+w-1,baseline+12,1,9,white)
+  const fill = Math.min(1,Math.max(0,(car.tick-start)/(reference.inputs[phase]-start)))
+  const bar=y+(tall?32:24)
+  const right=w-x
+  if(now) {
+    const left=right-(tall?41:53)
+    plate(p,left,baseline-3,right-left,19,color)
+    text(prompt,left+4,baseline,ink,2)
+  } else text(prompt,right-prompt.length*(tall?6:12),baseline+(tall?4:0),white,tall?1:2)
+  box(x,bar,w-x*2,4,tar)
+  box(x,bar,Math.round((w-x*2)*fill),4,color)
+  box(right-2,bar-2,2,8,white)
 }
 
 function legend(p,tall) {
@@ -130,45 +141,87 @@ function legend(p,tall) {
   p.text('PERFECT LINE',right+24,top)
 }
 
-function stamp(p,x,y,medal) {
-  const {box}=p
+export const impact = 1000
+export const revealDuration = 1320
+
+function stamp(p,x,y,medal,elapsed) {
+  const {box,text}=p
   const c=({GOLD:gold,SILVER:white,BRONZE:red})[medal]
-  for (let j=-7;j<=7;j++) {
-    const r=medal==='GOLD'?Math.round(Math.sqrt(56-j*j)):medal==='SILVER'?8-Math.abs(j):7
-    box(x-r,y+j,2*r+1,1,c)
+  const radius=elapsed<0?Math.round(10-elapsed/24):elapsed<60?8:10
+  // Folded ribbon tails behind three distinct medal silhouettes.
+  for(let j=4;j<14;j++) {
+    const inset=j>10?j-10:0
+    box(x-8,y+j,7-inset,1,red)
+    box(x+2+inset,y+j,7-inset,1,red)
   }
-  p.text(({GOLD:'1',SILVER:'2',BRONZE:'3'})[medal],x-2,y-3,ink)
+  for(let j=-radius;j<=radius;j++) {
+    const r = medal==='GOLD' ? Math.round(Math.sqrt((radius+0.25)**2-j*j)) :
+      medal==='SILVER' ? radius-Math.abs(j) : radius-Math.max(0,Math.abs(j)-radius+3)
+    box(x-r,y+j,2*r+1,1,elapsed>=0 && elapsed<55?white:c)
+    if(j===-radius+2 && medal!=='SILVER') box(x-r+1,y+j,r,1,white)
+  }
+  text(({GOLD:'1',SILVER:'2',BRONZE:'3'})[medal],x-2,y-3,ink)
+  if(elapsed>=0 && elapsed<300) for(let i=0;i<10;i++) {
+    const angle=i*Math.PI/5
+    const d=11+elapsed/13
+    const ray=6*(1-elapsed/300)
+    const pos=r=>[x+Math.round(r*Math.cos(angle)),y+Math.round(r*Math.sin(angle))]
+    p.line(...pos(d),...pos(d+ray),i%2?white:gold)
+  }
 }
 
-function results(p,tall,run,reference) {
+function speedDigits(p,digits,x,y,speed,elapsed,done) {
+  digits.data.fill(ink)
+  const target=String(Math.round(speed))
+  const t=Math.min(1,Math.max(0,(elapsed-155)/740))
+  const reading=Math.round(speed)*(1-(1-t)**2)
+  for(let i=0;i<target.length;i++) {
+    // Roll higher places only as the lower digits carry.
+    const place=10**(target.length-i-1)
+    const digit=Math.floor(reading/place)
+    const scroll=Math.round(Math.max(0,reading%place-place+1)*24)
+    digits.text(digit%10,18*i,-scroll,gold,3,true)
+    if(scroll) digits.text((digit+1)%10,18*i,24-scroll,gold,3,true)
+  }
+  const w=digits.width
+  for(let row=0;row<digits.height;row++)
+    p.data.set(digits.data.subarray(row*w,(row+1)*w),(y+row)*p.width+x)
+  const units=x+target.length*18+5
+  p.text(done?'EXIT':'LAST',units,y+1,white)
+  p.text('KM/H',units,y+13,gold)
+}
+
+function results(p,tall,run,reference,reveal,digits) {
   const {text}=p
   const r=run.car.result
   const {gap,medal,tip}=compare(r,reference)
   const done=r.reason==='finish'
   const reasons={wide:'RAN WIDE',inside:'CUT INSIDE',stopped:'STOPPED',timeout:'TIME UP'}
   const heading=medal || reasons[r.reason] || (r.offTime?'OFF ROAD':r.inputs.length<3?'NO GAS':'NO MEDAL')
-  const x=tall?9:10,y=tall?118:8
-  if(tall) plate(p,2,y-8,98,167,ink)
-  else banner(p,190,93)
-  if (medal) stamp(p,x+7,y+7,medal)
-  text(heading,x+(medal?21:0),y+4,medal?white:red)
-  const speedX=tall?x:x+81,speedY=tall?y+21:y
-  const speed=String(Math.round(r.speed))
-  text(speed,speedX,speedY,gold,2)
-  text('KM/H',speedX+speed.length*12+3,speedY+7,gold)
-  const row=tall?y+43:y+22
+  const x=tall?8:10,y=tall?115:8
+  if(tall) plate(p,2,y-8,99,175,ink)
+  else banner(p,205,100)
+  speedDigits(p,digits,x,y,r.speed,reveal,done)
+  const badgeX=tall?x+11:x+108, badgeY=y+(tall?39:10)
+  const since=reveal-impact
+  if(medal && since>=-110) {
+    stamp(p,badgeX,badgeY,medal,since)
+    if(since>=0) text(medal,badgeX+18,badgeY-3,white)
+  } else if(!medal && since>=0) text(heading,badgeX-(tall?10:4),badgeY-3,red)
+  const row=y+(tall?61:29)
   text('YOU',x,row,gold)
   text(r.time.toFixed(2)+' S',x+38,row)
   text('IDEAL',x,row+12,mint)
   text(reference.time.toFixed(2)+' S',x+38,row+12)
   const diff=done?(gap>=0?'+':'')+gap.toFixed(2)+' S':'DNF'
-  text(diff,tall?x:x+99,tall?row+24:row+6,gap<=0 && done?mint:white)
+  text('GAP',tall?x:x+104,tall?row+24:row)
+  text(diff,tall?x+38:x+104,tall?row+24:row+12,gap<=0 && done?mint:white)
   if (tall) {
     const cut=tip.length>14?tip.lastIndexOf(' ',14):tip.length
-    text(tip.slice(0,cut),x,y+83)
-    text(tip.slice(cut+1),x,y+94)
-  } else text(tip,x,y+49)
-  return {action:[x,tall?y+118:y+62,tall?81:121,21],
+    text(tip.slice(0,cut),x,y+104)
+    text(tip.slice(cut+1),x,y+115)
+  } else text(tip,x,y+55)
+  return {action:[x,tall?y+136:y+66,tall?85:121,21],
     announcement:heading+' '+Math.round(r.speed)+' km/h. '+r.time.toFixed(2)+' seconds. '+tip+'. Try again.'}
 }
 
@@ -191,13 +244,28 @@ export function display(portrait) {
   const p=surface(view.width,view.height)
   const bg=scenery(view)
   const clean=scenery(view,false)
+  const drive=driving(p,portrait)
+  const digits=surface(58,21)
   const {box,text,width:w}=p
-  function draw({screen,run,reference}) {
-    p.data.set(screen==='result'?clean.data:bg.data)
+  function draw({screen,run,reference,reveal=revealDuration}) {
     const car=run?.car || createCar()
-    path(p,view,reference.trace,mint,true)
-    if (run) path(p,view,run.trace,gold)
-    if(screen!=='result') drawCar(p,view,car)
+    const revealing=screen==='result' && reveal<revealDuration
+    const crossing=revealing && reveal<155 && car.result.reason==='finish'
+    let cam
+    if (screen==='race' || crossing || (run && !car.result)) cam=drive(run,reference,crossing?reveal:0)
+    else {
+      p.data.set(screen==='result'?clean.data:bg.data)
+      const t=revealing?Math.max(0,reveal-155):revealDuration
+      path(p,view,reference.trace,mint,true,Math.min(1,t/550))
+      if (run) {
+        const lead=path(p,view,run.trace,gold,false,Math.min(1,Math.max(0,(t-60)/690)))
+        if(lead && revealing && t<750) {
+          box(lead[0]-2,lead[1]-2,5,5,gold)
+          box(lead[0]-1,lead[1]-1,3,3,white)
+        }
+      }
+      if(screen!=='result') drawCar(p,view,car)
+    }
     let action,label,announcement
     if(screen==='ready') {
       action=title(p,portrait)
@@ -208,7 +276,7 @@ export function display(portrait) {
     } else if(screen==='race') {
       timing(p,portrait,car,reference)
       if (car.tick < 0.8*HZ) {
-        const [x,y]=view.project(car.x,car.y)
+        const {x,y}=cam
         const left=portrait?x-11:x-12, top=portrait?y-35:y-23
         plate(p,left,top,24,13,ink)
         text('GO!',left+4,top+3,mint)
@@ -216,19 +284,30 @@ export function display(portrait) {
       action=[0,0,w,p.height]
       label=cues[car.inputs.length]
     } else if(screen==='result') {
-      const result=results(p,portrait,run,reference)
-      action=result.action
-      announcement=result.announcement
-      label='TRY AGAIN'
+      if (crossing) timing(p,portrait,car,reference)
+      if (revealing) {
+        action=[0,0,w,p.height]
+        label='SHOW RESULT'
+      } else {
+        label='TRY AGAIN'
+      }
+      if (!crossing) {
+        const result=results(p,portrait,run,reference,reveal,digits)
+        if (!revealing) {
+          action=result.action
+          announcement=result.announcement
+        }
+      }
     } else {
       action=overlay(p,portrait,screen==='paused',screen==='paused' && car.inputs.length===1)
       label=screen==='paused'?'RESUME':'BACK'
       announcement=(screen==='paused'?'Paused. ':'How to play. ')+
         'Hold Space or the track to brake, release to turn, then tap for gas. Watch for Now. '+label
     }
-    if(screen==='result') legend(p,portrait)
-    else instructions(p,portrait,screen==='race'?car.inputs.length:-1)
-    if(screen!=='race') button(p,action,label)
+    if(screen==='result') {
+      if (!crossing) legend(p,portrait)
+    } else if(screen!=='race') instructions(p,portrait)
+    if(screen!=='race' && !revealing) button(p,action,label)
     const utility=[w-28,6,22,22]
     const pauseRect=[w-28,31,22,22]
     if(screen==='race') {

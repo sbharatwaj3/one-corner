@@ -103,3 +103,30 @@ key('keyup')
 advance(42000)
 expect('TRY AGAIN')
 assert.match(controls['[role=status]'].textContent,/RAN WIDE/)
+
+// Hold the throttle through the stripe. Repeats and the eventual release
+// must leave the reveal alone. A new press skips it without retrying.
+for(const touch of [true,false]) {
+  const press=()=>touch?pointer('pointerdown'):key('keydown')
+  const release=()=>touch?pointer('pointerup'):key('keyup')
+  const origin=now
+  press()
+  release()
+  for(const [i,tick] of ref.inputs.entries()) {
+    advance(origin+tick*1000/HZ)
+    if(i===1) release()
+    else press()
+  }
+  advance(origin+ref.time*1000+250)
+  expect('SHOW RESULT')
+  if(!touch) key('keydown','Space',true)
+  release()
+  expect('SHOW RESULT')
+  press()
+  release()
+  expect('TRY AGAIN')
+  assert.match(controls['[role=status]'].textContent,/GOLD/)
+  const settled=lastFrame.slice()
+  advance(now+1600)
+  assert.deepEqual(lastFrame,settled)
+}

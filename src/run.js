@@ -7,12 +7,19 @@ export class Run {
     this.origin = now
     this.car = createCar()
     this.trace = []
+    this.skids = []
   }
 
   advance(now) {
     const target = Math.floor((now - this.origin) * HZ / 1000 + 1e-8)
     while (!this.car.result && this.car.tick < target) {
-      if (this.car.tick % 4 === 0) this.trace.push([this.car.x, this.car.y])
+      const car = this.car
+      if (car.tick % 4 === 0) {
+        this.trace.push([car.x, car.y])
+        if (car.slip > 0.14 && !car.dirt) {
+          this.skids.push({x:car.x, y:car.y, heading:car.heading, slip:car.slip, tick:car.tick})
+        }
+      }
       step(this.car)
     }
     if (this.car.result && !this.finished) {
