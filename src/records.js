@@ -1,4 +1,5 @@
 import {generation,weekly} from './daily.js'
+import {rounds} from './campaign.js'
 
 const dailyPrefix='one-corner.daily.'
 const lessonKey='one-corner.lesson'
@@ -6,6 +7,7 @@ const settingsKey='one-corner.settings'
 const indexKey='one-corner.days'
 const campaignKey='one-corner.campaign'
 const rank={PERFECT:4,GOLD:3,SILVER:2,BRONZE:1}
+const validMedal=value=>typeof value==='string' && Object.hasOwn(rank,value)
 // Raise this when the car or the cutoffs change, so old times are not compared
 // with new ones. Stars already won always stay.
 export const rules=2
@@ -20,7 +22,7 @@ function validResult(r) {
   return ['finish','wide','inside','stopped','timeout'].includes(r?.reason) &&
     Number.isFinite(r.time) && r.time>0 && r.time<=45 &&
     Number.isFinite(r.speed) && r.speed>=0 && r.speed<=160 &&
-    (r.medal==null || (r.reason==='finish' && typeof r.medal==='string' && Object.hasOwn(rank,r.medal)))
+    (r.medal==null || (r.reason==='finish' && validMedal(r.medal)))
 }
 
 function systemMotion() {
@@ -93,9 +95,21 @@ export function dailyBook(storage) {
   function campaign() {
     const saved=json(campaignKey)
     const results={}
-    if(saved && typeof saved==='object') for(const [round,r] of Object.entries(saved)) {
-      if(/^\d+$/.test(round) && validResult(r) && r.reason==='finish') results[round]=r
-      else damaged=true
+    if(saved===undefined) return results
+    if(!saved || typeof saved!=='object' || Array.isArray(saved)) {
+      damaged=true
+      return results
+    }
+    for(const [round,r] of Object.entries(saved)) {
+      if(!/^[1-9]\d*$/.test(round) || Number(round)>rounds.length || !validResult(r) || r.reason!=='finish') {
+        damaged=true
+        continue
+      }
+      if(r.kept!=null && !validMedal(r.kept)) {
+        damaged=true
+        delete r.kept
+      }
+      results[round]=r
     }
     return results
   }

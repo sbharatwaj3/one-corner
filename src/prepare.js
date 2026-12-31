@@ -1,3 +1,4 @@
-import { dailyCorner } from './daily.js'
+import { dailyCorner, practiceCorner } from './daily.js'
 
-self.onmessage=event=>self.postMessage(dailyCorner(event.data))
+self.onmessage=({data})=>self.postMessage(
+  typeof data==='number'?dailyCorner(data):practiceCorner(data,data.seed))

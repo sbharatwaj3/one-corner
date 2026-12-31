@@ -20,36 +20,38 @@ function banner(p,w,h) {
   }
 }
 
-function instructions(p,tall) {
+function instructions(p,tall,daily) {
   const {height:h,width:w,box,pixel,text}=p
   const y=h-(tall?30:24)
   p.bleed(0,y,w,h-y,ink)
+  const hint=daily?'SPACE/TOUCH - GO USES 1 TRY':'SPACE OR TOUCH'
+  text(hint,w/2-hint.length*3,y+1,mint)
   const steps=[['HOLD','BRAKE'],['RELEASE','TURN'],['TAP','GAS']]
   for(let i=0;i<3;i++) {
     const x= (tall?[30,90,150]:[52,161,267])[i]
     const [a,b]=steps[i]
     const c=accents[i]
-    if (i) box(tall?i*60:i===1?101:221,y+6,1,h-y-12,tar)
+    if (i) box(tall?i*60:i===1?101:221,y+10,1,h-y-12,tar)
     if (tall) {
-      text(a,x-a.length*3,y+6)
-      text(b,x-b.length*3,y+17,c)
+      text(a,x-a.length*3,y+11)
+      text(b,x-b.length*3,y+21,c)
     } else {
       const left=x-(a.length+b.length)*3-12
       if (i===0) {
-        plate(p,left,y+7,11,11,c)
-        box(left+3,y+9,2,5,ink)
-        box(left+6,y+9,2,5,ink)
-        pixel(left+3,y+15,ink)
-        pixel(left+6,y+15,ink)
+        plate(p,left,y+11,11,11,c)
+        box(left+3,y+13,2,5,ink)
+        box(left+6,y+13,2,5,ink)
+        pixel(left+3,y+19,ink)
+        pixel(left+6,y+19,ink)
       } else if (i===1) {
-        for(let j=0;j<=4;j++) box(left+j,y+12-j,1,1+2*j,c)
-        box(left+5,y+11,5,3,c)
-        box(left+8,y+13,3,5,c)
+        for(let j=0;j<=4;j++) box(left+j,y+16-j,1,1+2*j,c)
+        box(left+5,y+15,5,3,c)
+        box(left+8,y+17,3,5,c)
       } else {
-        for(let j=-4;j<=4;j++) for(let k of [0,6]) box(left+4+k-Math.abs(j),y+12+j,3,1,c)
+        for(let j=-4;j<=4;j++) for(let k of [0,6]) box(left+4+k-Math.abs(j),y+16+j,3,1,c)
       }
-      text(a,left+17,y+9)
-      text(b,left+23+a.length*6,y+9,c)
+      text(a,left+17,y+13)
+      text(b,left+23+a.length*6,y+13,c)
     }
   }
 }
@@ -218,7 +220,7 @@ function results(p,tall,state,reveal,digits) {
   const right=lower(reference.track)
   const x=tall?(right?88:8):10,y=tall?108:(right?60:8)
   if(tall) plate(p,x-6,y-8,97,166,ink)
-  else if(right) p.bleed(0,y-6,195,100,ink)
+  else if(right) p.bleed(0,y-6,195,102,ink)
   else banner(p,216,100)
   speedDigits(p,digits,x,y,r.speed,reveal,done)
   const badgeX=tall?x+11:x+120, badgeY=y+(tall?39:10)
@@ -272,7 +274,8 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
   function draw(state) {
     const {run,reference,reduced}=state
     const reveal=reduced?revealDuration:state.reveal??revealDuration
-    const screen=state.screen==='help'?state.under:state.screen
+    const layer=state.screen==='help'?state.under:state.screen
+    const screen=layer==='share' && state.shareFrom==='complete'?'complete':layer
     const ui=buttonsFor(p,state.focus)
     // Draw and place controls in the same part of the screen.
     const on=page=>ui.page=page
@@ -325,8 +328,10 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         const line=car.splits.at(-1)
         if(line && car.tick-line.tick<1.4*HZ) {
           const gap=line.time-reference.best.legs[car.leg-1].time, label=signed(gap)
-          plate(p,cam.x-20,cam.y-34,label.length*6+8,13,ink)
-          text(label,cam.x-16,cam.y-31,gap<=0.05*car.leg?mint:white)
+          // Below the car when the clock is right above it.
+          const y=cam.y<68?cam.y+22:cam.y-34
+          plate(p,cam.x-20,y,label.length*6+8,13,ink)
+          text(label,cam.x-16,y+3,gap<=0.05*car.leg?mint:white)
         }
         on(p)
         ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':cues[car.inputs.length])
@@ -349,6 +354,10 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         const under=portrait?middle:low
         if(state.daily && state.used===3) lastTry(under,portrait,state,ui)
         else if(state.daily) legend(under,portrait,lower(track),revealing?'':chase(run.car.result,reference),false)
+        else if(state.milestone) {
+          legend(under,portrait,false,state.milestone,false)
+          ui.announcement+=' '+state.milestone
+        }
         else if(state.opened) legend(under,portrait,lower(track),'ROUND '+state.opened+' IS OPEN',false)
         else if(track.legs) legend(under,portrait,false,revealing?'':splitNote(car.result,reference),true)
         else legend(under,portrait,lower(track),'MAP / ESC OR SWIPE RIGHT',true)
@@ -357,7 +366,7 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
         for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
-        instructions(portrait?middle:low,portrait)
+        instructions(portrait?middle:low,portrait,state.daily)
         if(screen==='preview') preview(on(corner),ui,state)
       }
     }

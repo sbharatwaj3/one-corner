@@ -1,8 +1,8 @@
 # One Corner
 
-One Corner is a small, offline-capable pixel-art racing game built with plain HTML, CSS, and JavaScript. Master a corner with three timed actions: brake, turn in, and throttle. Win stars across a 12-round campaign, take on a daily corner that gets harder from Monday to Sunday, and practice as often as you like.
+One Corner is a pixel-art racing game built with plain HTML, CSS, and JavaScript. Brake, turn in and hit the throttle to beat the clock. Win up to 54 stars across 18 campaign rounds, take on a daily corner that gets harder from Monday to Sunday, and practice as often as you like.
 
-There are no npm packages and no build step.
+Local play requires no npm packages or build step. See the [release audit](reports/One-Corner-Release-Audit.md) for test coverage and remaining checks.
 
 ## Requirements
 
@@ -26,6 +26,12 @@ node src/main.js --no-open
 ```
 
 Launching One Corner a second time while it is already running detects the active server (via the `X-One-Corner: 1` header), prints the same `http://127.0.0.1:5187/` address so saved progress stays on the same origin, and exits without starting a duplicate conflicting server. If another unrelated program already occupies port `5187`, One Corner automatically falls back to an available temporary local port.
+
+## Publish to a static web host
+
+Run `npm run build` (or `npm.cmd run build` in PowerShell). Publish the **contents of `dist/one-corner/`** together at a stable HTTPS address. The directory includes the browser modules, worker, HTML and CSS. It works at a domain root or a subdirectory with a trailing slash. Serve JavaScript files with a JavaScript MIME type and allow same-origin module workers. Use cache revalidation for updates because the filenames stay the same.
+
+The Node launcher is for local play. Players on a hosted site only need a browser. Saves belong to the browser profile and origin. A new domain or port starts with separate progress. Share copies text, with a manual copy option if clipboard access fails.
 
 ## Windows `onecorner` Launcher & Installation
 
@@ -94,9 +100,9 @@ The green highlight follows the arrow keys and the mouse.
 
 Steering assistance guides the car toward the apex and exit while grip, speed, and weight transfer decide the actual line. Braking too late causes genuine understeer; leaving the asphalt costs time and grip.
 
-- **Lesson:** First-time Practice opens on Pine Pass, slows the final 0.2 s before each cue to one-sixth speed, and pauses at `HOLD NOW`, `RELEASE NOW`, and `TAP NOW`. Once it is finished, or skipped for this visit, Practice and Campaign open directly; **How to Play** includes **Replay Lesson**.
+- **Lesson:** First-time Practice and Campaign open on Pine Pass. The first Daily preview also offers a free lesson that returns you to Daily. The lesson slows the final 0.2 s before each cue to one-sixth speed and pauses at `HOLD NOW`, `RELEASE NOW`, and `TAP NOW`. Finish it or skip it for this visit to enter the modes directly. **How to Play** includes **Replay Lesson**.
 - **Pause:** `Escape`, `Pause` key, the pause icon, or losing tab/window focus pauses the run and silences audio immediately.
-- **Too early:** A press more than a second before the braking point is ignored, so a nervous tap cannot use up a daily try.
+- **Too early:** The car ignores a press more than a second before the braking point. Release and press again at the cue. Each daily start still costs one try at GO.
 - **Screen change safety:** A fresh press is required after changing screens.
 
 ## Scoring & Physics
@@ -138,7 +144,7 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
 - Each weekday has at least 58 solved corners in `src/checked.js`, so the calendar starts to repeat after about 13 months. Add rows with `scripts/find-corners.mjs`.
 - Entering **Daily Corner** locks that day's corner number so midnight cannot move an active run.
 - Each daily corner allows **3 tries**. A try is spent immediately at **GO** (including restarts from Pause) and persisted right away. Pausing before GO or opening help never spends a try.
-- After 3 tries, the **Daily Best** screen displays your best finish (best medal, then fastest time), a countdown to the next **local midnight** (DST-safe on 23- and 25-hour days), and a button to Practice.
+- After 3 tries, the **Daily Best** screen displays your best finish (best medal, then fastest time), a countdown to the next **local midnight** (DST-safe on 23- and 25-hour days), and a button to Practice. **Share Best** copies that finish even after a reload.
 - **Stats** counts each daily date once using its best completed finish, records highest exit speed per day and overall, tracks a streak (one missed day per Monday-to-Sunday week is forgiven; a second one resets it), and renders a 21-day calendar (mint = done, tar = missed, gold border = today).
 - **Practice** and **Lesson** runs never spend daily tries or affect daily records.
 
@@ -160,7 +166,7 @@ Stars you already earned stay yours when the rules change; the first new finish 
 
 ## Local Storage & Privacy
 
-All progress stays on your device in `localStorage` on the server origin (`http://127.0.0.1:5187/`):
+All progress stays in `localStorage` for the current browser and site. The default local address is `http://127.0.0.1:5187/`.
 
 - `one-corner.daily.<number>` — daily attempt slots (`null` for spent starts or result objects)
 - `one-corner.days` — optional day index when `Storage.key()` is unavailable

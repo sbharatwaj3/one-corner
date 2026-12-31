@@ -6,12 +6,12 @@ import { ink, white, tar, pine, grass, gold, red } from './pixels.js'
 export function vista(page) {
   const p=page.full ?? page
   const tall=page.width===180
-  const ox=p.width-180,oy=tall?page.oy-21:p.height-180
+  const ox=p.width-180,oy=tall?page.oy-21:page.oy
   const box=(x,y,w,h,c)=>p.box(x+ox,y+oy,w,h,c)
   const line=(x,y,u,v,c)=>p.line(x+ox,y+oy,u+ox,v+oy,c)
   function shape(color,...points) {
     const ys=points.filter((_,i)=>i%2)
-    for(let y=Math.min(...ys);y<Math.max(...ys);y++) {
+    for(let y=Math.ceil(Math.min(...ys));y<Math.max(...ys);y++) {
       const edges=[]
       for(let i=0,j=points.length-2;i<points.length;j=i,i+=2) {
         const a=points[i+1],b=points[j+1]
@@ -53,16 +53,17 @@ export function vista(page) {
     fir(x,92,4+rand(6)+Math.floor(d*0.16),ink)
   }
   for(const x of [20,31,44,60,163,176,181]) fir(x,96,32+rand(39),ink)
-  for(const x of [79,87,94]) {
-    const y=x===87?39:36
-    box(x,y,2,1,ink)
-    box(x+2,y+1,2,1,ink)
-    box(x+4,y,2,1,ink)
-  }
   // Reflect the hills and trees past the left edge, then add the one sun.
   for(let y=0;y<oy+90;y++) for(let x=0;x<ox;x++) {
     const far=(ox-1-x)%360
     p.data[y*p.width+x]=p.data[y*p.width+ox+(far<180?far:359-far)]
+  }
+  // Stretch the sunset above the pass on tablets and tall phones.
+  if(oy>12) {
+    const y=Math.round(oy*0.53)
+    p.box(p.width-133,y,54,1,gold)
+    p.box(p.width-155,y+2,65,1,gold)
+    p.box(p.width-65,y+8,30,1,gold)
   }
   for(let i=-23;i<=23;i++) {
     const r=Math.round(Math.sqrt(540-i*i))
@@ -73,16 +74,12 @@ export function vista(page) {
     }
   }
   // The road runs on to the left at the same slopes.
-  const L=-ox
-  p.box(0,oy+90,p.width,p.height,grass)
-  shape(ink,L,93-L/27,108,89,180,94,180,180,L,180)
-  shape(tar,80,87,129,87,180,100,180,180,L,180,L,100-L*0.1625)
+  const L=-ox, bottom=p.height-oy
+  p.box(0,oy+90,p.width,bottom,grass)
+  shape(ink,L,93-L/27,108,89,180,94,180,bottom,L,bottom)
+  shape(tar,80,87,129,87,180,100,180,bottom,L,bottom,L,100-L*0.1625)
   shape(white,128,87,134,87,180,97,180,100)
   shape(white,L,101-L*0.2,70,87,83,87,L,104-L*0.205)
-  for(let i=0;i<Math.round(p.width/2);i++) {
-    const x=180-rand(p.width),y=95+rand(85)
-    box(x,y,1+rand(4),1,ink)
-  }
   // Guardrail, direction signs and the striped outside curb.
   for(let i=0;i<7;i++) box(134+7*i,86+i,2,3+i,ink)
   line(130,85,180,91,white)
@@ -92,17 +89,20 @@ export function vista(page) {
     box(x-7,y-5,15,11,ink)
     for(let j=-3;j<=3;j++) for(const k of [-5,1]) box(x+k+Math.abs(j),y+j,3,1,gold)
   }
-  shape(ink,180,117,180,180,-30,180)
-  shape(white,180,119,180,130,38,180,-23,180)
-  for(let i=0;i<5;i++) {
-    const x=180-i*44,y=119+13*i
-    shape(red,x,y,x+4,y+10+2*i,x-17,y+18+2*i,x-22,y+7)
+  // Paint each curb stripe as one continuous span. Keep the asphalt
+  // clear all the way to the paint, including on extra-wide screens.
+  for(let x=L;x<180;x++) {
+    const d=180-x, y=119+Math.floor(d*0.30), depth=11+Math.floor(d*0.05)
+    box(x,y-2,1,2,ink)
+    box(x,y,1,depth,Math.floor(d/22)%2?white:red)
+    box(x,y+depth,1,3,ink)
+    const bank=y+depth+3
+    if(bank<bottom) {
+      box(x,bank,1,bottom-bank,pine)
+      box(x,bank,1,Math.min(bottom-bank,5+Math.floor(d/30)),grass)
+    }
   }
-  for(let i=0;i<8;i++) {
-    const x=rand(130),y=134+rand(34)
-    line(x,y,x+rand(28),y-2,ink)
-  }
-  coupe(box,shape,tall?0:5,tall?-12:0)
+  coupe(box,shape,tall?0:5,tall?-17:0)
   if(tall) {
     page.bleed(0,116,180,204,ink)
     page.bleed(0,116,180,2,gold)

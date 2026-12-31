@@ -170,7 +170,6 @@ function track(p,view,random) {
     let c = grass
     if (d < 18) {
       c = tar
-      if(random(540)===0) c=ink
       if(wet && Math.sin(wx*0.31+Math.sin(wy*0.23)*2)+Math.sin(wy*0.47-wx*0.11)>1.1) c=pine
       if(wet && random(130)===0) c=white
       if(bumps && s>-bumps[0] && s<-bumps[1] && Math.floor(s+400)%4===0) c=ink

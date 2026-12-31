@@ -10,6 +10,11 @@ export {cornerNumber}
 const session=()=>({runs:0, finishes:0, best:0, PERFECT:0, GOLD:0, SILVER:0, BRONZE:0})
 
 export function resultLine(state) {
+  if(state.screen==='complete') {
+    const {number,best}=state
+    return 'One Corner / Daily #'+number+' / Best of 3 / '+(best.medal || 'No medal')+
+      ' / '+best.time.toFixed(2)+' s / '+best.speed.toFixed(2)+' km/h'
+  }
   const r=state.run.car.result
   const {gap,medal}=compare(r,state.reference)
   const mode=state.daily?'Daily #'+state.number+' (try '+state.attempt+'/3)':
@@ -28,7 +33,7 @@ function ghostOf(best,track) {
   return trace
 }
 
-export function navigation(reference,audio,notify,today=()=>new Date(),book=dailyBook(),prepare=dailyCorner) {
+export function navigation(reference,audio,notify,today=()=>new Date(),book=dailyBook(),prepare=dailyCorner,preparePractice=practiceCorner) {
   const state={
     screen:'title', reference, run:null, number:cornerNumber(today()), used:0,
     daily:false, round:0, stats:session(), ...book.settings(),
@@ -89,6 +94,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   }
   function completed() {
     state.run=null
+    state.copied=false
     clock()
     show('complete')
   }
@@ -110,6 +116,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     audio.pause()
     state.run=null
     refreshDate()
+    updateRecord()
     show('title',focus)
   }
   let lastPractice=reference.track
@@ -120,6 +127,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     state.daily=false
     state.round=0
     state.regrip=false
+    state.ghost=null
     state.reference=reference
     state.run=new Lesson(now,reference)
     if(state.sound) audio.start()
@@ -131,33 +139,40 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     state.daily=false
     state.round=0
     state.rival=null
-    state.reference=practiceCorner(lastPractice)
-    lastPractice=state.reference.track
     state.run=null
-    show('preview','start')
+    loadLine(preparePractice(lastPractice))
   }
   function dailyPreview() {
+    audio.pause()
     refreshDate()
     state.daily=true
     state.round=0
     state.run=null
     updateRecord()
     if(state.used>=3) return completed()
-    const number=state.number
-    const line=prepare(number)
+    loadLine(prepare(state.number))
+  }
+  let pending
+  function loadLine(line) {
+    pending=line
+    function accept(ref) {
+      state.reference=ref
+      if(!state.daily) lastPractice=ref.track
+    }
     if(!line.then) {
-      state.reference=line
-      return show('preview')
+      accept(line)
+      return show('preview','start')
     }
     show('loading')
     line.then(ref=>{
-      if(number!==state.number) return
+      if(pending!==line) return
       if(state.screen==='loading') {
-        state.reference=ref
-        show('preview')
+        accept(ref)
+        show('preview','start')
       } else if(state.screen==='help' && state.under==='loading') {
-        state.reference=ref
+        accept(ref)
         state.under='preview'
+        returnFocus='start'
         notify()
       }
     })
@@ -179,6 +194,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function finish(now,quiet=false) {
     state.copied=false
     state.opened=0
+    state.milestone=''
     const result=state.run.car.result
     if(state.run instanceof Lesson) {
       book.completeLesson()
@@ -203,6 +219,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         loadCampaign()
         const open=rounds.findIndex((_,i)=>needed(i+1)>before && needed(i+1)<=state.stars)
         state.opened=open+1
+        if(before<3*rounds.length && state.stars===3*rounds.length) state.milestone='ALL '+state.stars+' STARS WON!'
+        else if(state.round===rounds.length && result.reason==='finish') state.milestone='FINAL COMPLETE!'
       }
     }
     if(state.daily) {
@@ -272,6 +290,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   }
   function learned() {
     if(afterLesson==='campaign') campaign()
+    else if(afterLesson==='daily') dailyPreview()
     else practice()
   }
   function back(now) {
@@ -281,7 +300,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'countdown': pause(now); break
       case 'paused': leave(); break
       case 'help': help(now); break
-      case 'share': show('result','share'); break
+      case 'share': show(state.shareFrom,'share'); break
       case 'result':
         if(!state.daily) return leave()
         if(state.used>=3) return completed()
@@ -314,6 +333,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'rounds': campaign('round'+state.round); break
       case 'next': round(state.round+1); break
       case 'lesson': lesson(now); break
+      case 'learnDaily': lesson(now,'daily'); break
       case 'skipLesson': state.learned=true // Do not offer it again until the next visit.
       // falls through
       case 'free': learned(); break
@@ -367,7 +387,10 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       case 'resume': countdown(now,!!state.run); break
       case 'menu': menu(); break
       case 'skip': settle(); break
-      case 'share': show('share'); break
+      case 'share':
+        state.shareFrom=state.screen
+        show('share')
+        break
     }
   }
   function coachInput(source,down,now) {
@@ -417,7 +440,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       clock()
       if(old!==state.until) notify()
     }
-    if(state.screen==='result' && state.copied && now>=state.copiedUntil) {
+    if((state.screen==='result' || state.screen==='complete') && state.copied && now>=state.copiedUntil) {
       state.copied=false
       notify()
     }

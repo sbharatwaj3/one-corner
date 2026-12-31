@@ -127,6 +127,7 @@ test('campaign stars open rounds, survive a reload and never touch the daily',()
     assert.equal(state.stars,total)
     if(n===1) assert.equal(state.opened,2)
     ui=view.draw(state)
+    if(n===rounds.length) assert.match(ui.announcement,/ALL 54 STARS WON/)
     assert.equal(ui.controls[1].id,n<rounds.length?'next':'rounds')
     if(n<rounds.length) {
       activate('next')

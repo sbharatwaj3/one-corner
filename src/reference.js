@@ -14,6 +14,13 @@ function cleanFinish(run) {
   return run.reason === 'finish' && run.offTime === 0
 }
 
+// Pine Pass never changes. Replay the solved lesson once instead of
+// searching over a thousand lines before the first menu can appear.
+export function lessonReference() {
+  const trace=[]
+  return {...replay([313,373,1008],trace,course),trace,track:course}
+}
+
 // Search a usable line with enough shoulder clearance for the whole car.
 // The grid is in simulation ticks. Refine near the quickest clean candidate.
 export function findReference(track=course) {
@@ -179,7 +186,7 @@ function coach(run, reference, medal) {
 }
 
 function advice(run, reference, medal) {
-  if (!run.inputs.length) return 'HOLD TO BRAKE AT NOW'
+  if (!run.inputs.length) return ['BRAKE BEFORE THE RED BOARD','BRAKE AS THE BAR FILLS','HOLD TO BRAKE AT NOW'][reference.help ?? 2]
   if (run.inputs[0]===run.inputs[1]) return 'HOLD THE BRAKE LONGER'
   if (run.inputs.length === 1) return 'RELEASE TO START TURNING'
   if (run.inputs.length === 2 && run.reason === 'finish') return 'TAP FOR GAS AFTER APEX'

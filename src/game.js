@@ -1,10 +1,10 @@
 import { colors } from './pixels.js'
-import { findReference } from './reference.js'
+import { lessonReference } from './reference.js'
 import { display } from './ui.js'
 import { sound } from './sound.js'
 import { navigation, resultLine } from './navigation.js'
 import { towards } from './arrows.js'
-import { dailyCorner } from './daily.js'
+import { dailyCorner, practiceCorner } from './daily.js'
 
 const main=document.querySelector('main')
 const canvas=document.querySelector('canvas')
@@ -16,25 +16,40 @@ const palette=colors.map(hex=>parseInt('ff'+hex.slice(5)+hex.slice(3,5)+hex.slic
 const audio=sound()
 // Warm the preview off the main thread. Restricted browsers can still
 // run the same bounded search locally without worker support.
+function prepareLine(request,solve) {
+  let worker
+  try { worker=new Worker(new URL('./prepare.js',import.meta.url),{type:'module'}) }
+  catch { return solve() }
+  return new Promise(resolve=>{
+    const timeout=setTimeout(fallback,5000)
+    function fallback() {
+      done(solve())
+    }
+    function done(line) {
+      clearTimeout(timeout)
+      worker.terminate()
+      resolve(line)
+    }
+    worker.onmessage=event=>done(event.data)
+    worker.onerror=event=>{event.preventDefault(); fallback()}
+    worker.onmessageerror=fallback
+    try { worker.postMessage(request) }
+    catch { fallback() }
+  })
+}
 let cachedDay, cachedLine
 function prepare(number) {
   if(number===cachedDay) return cachedLine
   cachedDay=number
-  let worker
-  try { worker=new Worker(new URL('./prepare.js',import.meta.url),{type:'module'}) }
-  catch { return cachedLine=dailyCorner(number) }
-  return cachedLine=new Promise(resolve=>{
-    function done(line) {
-      worker.terminate()
-      if(number===cachedDay) cachedLine=line
-      resolve(line)
-    }
-    worker.onmessage=event=>done(event.data)
-    worker.onerror=event=>{event.preventDefault(); done(dailyCorner(number))}
-    worker.postMessage(number)
-  })
+  cachedLine=prepareLine(number,()=>dailyCorner(number))
+  cachedLine.then?.(line=>{if(number===cachedDay) cachedLine=line})
+  return cachedLine
 }
-const nav=navigation(findReference(),audio,paint,undefined,undefined,prepare)
+function preparePractice({name}) {
+  const seed=Math.floor(Math.random()*2**31)
+  return prepareLine({name,seed},()=>practiceCorner({name},seed))
+}
+const nav=navigation(lessonReference(),audio,paint,undefined,undefined,prepare,preparePractice)
 const {state}=nav
 let view, frame, pixels, buttons=[], previous, lastScreen, shownAt=0
 const keys=new Set()
@@ -76,9 +91,9 @@ function place(element,[x,y,w,h]) {
 
 function copyResult() {
   const line=resultLine(state)
-  const run=state.run
+  const {screen,run,number}=state
   const report=ok=>{
-    if(state.screen!=='result' || state.run!==run) return
+    if(state.screen!==screen || state.run!==run || state.number!==number) return
     if(ok) {
       state.copied=true
       state.copiedUntil=performance.now()+1800
@@ -132,7 +147,8 @@ function makeButton(id) {
     })
     // A pointer opening help should not steal focus from the current choice.
     if(id==='help') button.addEventListener('pointerdown',event=>event.preventDefault())
-    button.addEventListener('click',()=>{
+    button.addEventListener('click',event=>{
+      if(event.detail>0 && state.screen==='result' && state.reduced && performance.now()-shownAt<600) return
       if(buttons.includes(button) && !button.disabled) activate(id)
     })
   }
@@ -160,8 +176,6 @@ function paint(requested,resized=false) {
     if(c.pressed!==undefined) button.setAttribute('aria-pressed',String(c.pressed))
     if(button.disabled!==!!c.disabled) button.disabled=!!c.disabled
   }
-  const message=ui.announcement || ui.controls[0].label
-  if(status.textContent!==message) status.textContent=message
   fallback.hidden=!ui.field
   if(ui.field) place(fallback,ui.field)
   if(replace || requested) {
@@ -172,6 +186,8 @@ function paint(requested,resized=false) {
     // Draw again now that the highlight has moved.
     ui=view.draw(state)
   }
+  const message=ui.announcement || ui.controls[0].label
+  if(status.textContent!==message) status.textContent=message
   const data=view.p.data
   for(let i=0;i<data.length;i++) pixels[i]=palette[data[i]]
   ctx.putImageData(frame,0,0)
@@ -259,5 +275,6 @@ window.addEventListener('error',()=>{
   nav.rescue()
 })
 resize()
+document.querySelector('#startup')?.remove()
 prepare(state.number)
 requestAnimationFrame(animate)

@@ -78,8 +78,10 @@ function title(p,ui,state) {
   }
   const tag=y+(tall?25:32)
   for(let i=0;i<5;i++) for(let j=0;j<3;j++) if((i+j)%2===0) box(x+i*3,tag+j*3,3,3,white)
-  text("TODAY'S CORNER",x+22,tag+1)
-  text('#'+state.number,x+111,tag+1,gold)
+  const left=3-(state.used ?? 0)
+  const status=left===0?'DONE':left===1?'1 TRY':left+' TRIES'
+  text('DAILY #'+state.number,x+22,tag+1)
+  text(status,x+99,tag+1,gold)
   const width=tall?160:130
   entries.forEach(([id,label,icon],i)=>{
     const top=(tall?172:63)+i*(tall?24:19)
@@ -92,10 +94,15 @@ function title(p,ui,state) {
       for(let k=0;k<11;k++) if(row&(1024>>k)) p.pixel(x+9+k,cy-5+j,col)
     })
     text(label,x+28,cy-3,col)
+    if(id==='practice' && !state.learned) {
+      plate(p,x+width-51,cy-6,35,13,gold)
+      text('LEARN',x+width-48,cy-3,ink)
+    }
     for(let j=-3;j<=3;j++) box(x+width-10-Math.abs(j),cy+j,2,1,col)
     ui.add(id,[x,top,width,h],label)
   })
-  ui.announcement='One Corner. Today’s corner #'+state.number+'. Choose a mode or How to Play.'
+  ui.announcement='One Corner. Today’s corner #'+state.number+'. '+status+'. '+
+    (state.learned?'Choose a mode or How to Play.':'Start with Practice for a guided lesson.')
   if(state.temporary || state.damaged || state.rescued) {
     const left=tall?6:206
     plate(p,left,7,81,16,ink)
@@ -124,7 +131,7 @@ function pips(p,number,x,y) {
   for(let i=0;i<7;i++) p.box(x+i*4,y,3,7,i<=weekdayOf(number)?i>4?red:gold:tar)
 }
 
-export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,results}) {
+export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,results,learned}) {
   const tall=p.width===180
   const {track,help=2}=reference
   const {name,direction}=track
@@ -133,18 +140,20 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,
   const mode=daily?'DAILY #'+number:round?'ROUND '+round+'/'+rounds.length:'PRACTICE'
   const list=catchList(reference)
   const best=rival?'BEST '+(rival.medal || rival.time.toFixed(2)+' S'):'UNLIMITED'
+  const offerLesson=daily && !learned
   const tries=daily?'TRY '+(used+1)+' OF 3':best
-  const guide=['BOARDS ONLY','NO NOW CUE',''][help]
+  const guide=['BOARDS ONLY','BAR ONLY',''][help]
   const note=round?rounds[round-1].note:guide
   const x=tall?(right?100:8):12,y=tall?100:(right?66:8)
   const panelWidth=180
-  plate(p,x-6,y-6,tall?84:panelWidth+12,tall?(daily || round?168:184):96,ink)
+  plate(p,x-6,y-6,tall?84:panelWidth+12,tall?(round || (daily && !offerLesson)?168:191):96,ink)
   p.text(mode,x,y+(tall?0:3),gold)
   if(tall) {
     name.split(' ').forEach((word,i)=>p.text(word,x,y+13+i*17,white,2,true))
     p.text(turn,x,y+50)
-    p.text(list.slice(0,2).join(' '),x,y+63,gold)
-    p.text(list.slice(2).join(' '),x,y+74,gold)
+    const split=list.slice(0,2).join(' ').length>12?1:2
+    p.text(list.slice(0,split).join(' '),x,y+63,gold)
+    p.text(list.slice(split).join(' '),x,y+74,gold)
     p.text(tries,x,y+87,mint)
   } else {
     p.text(name,x,y+16,white,2,true)
@@ -153,11 +162,16 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,
     if(!round) p.text(tries,x,y+48,mint)
     else if(stars(results?.[round])) starRow(p,results[round],x+panelWidth-20,y+36)
   }
-  if(daily) pips(p,number,tall?x:x+66,y+(tall?99:48))
-  if(daily && temporary) p.text('NO SAVES',tall?x+31:x+113,y+(tall?99:48),red)
+  if(daily && !(tall && (guide || temporary))) pips(p,number,tall?x:x+66,y+(tall?99:48))
+  if(daily && temporary) p.text('NO SAVES',tall?x:x+113,y+(tall?99:48),red)
+  else if(tall && (daily || round)) p.text(guide,x,y+99)
   else if(!tall && note) p.text(note,round?x:x+panelWidth-6*note.length,y+48,round?mint:white)
   const top=y+(tall?110:61)
-  if(daily || round) {
+  if(offerLesson) {
+    ui.button('start',tall?[x,top,71,21]:[x,top,74,21],'START RUN',true)
+    ui.button('learnDaily',tall?[x,top+25,71,21]:[x+78,top,58,21],'LESSON')
+    ui.button('back',tall?[x,top+50,71,21]:[x+140,top,40,21],'BACK')
+  } else if(daily || round) {
     ui.button('start',tall?[x,top,71,21]:[x,top,100,21],'START RUN',true)
     ui.button('back',tall?[x,top+26,71,21]:[x+105,top,75,21],round?'ROUNDS':'BACK')
   } else {
@@ -167,7 +181,8 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,
   }
   ui.announcement=mode+'. '+name+', '+turn+', '+list.join(', ')+'. '+tries+'. '+(note?note+(note.endsWith('.')?' ':'. '):'')+
     'Hold Space or touch the track to brake, release to turn, tap for gas.'
-  if(daily) ui.announcement+=' Difficulty '+(weekdayOf(number)+1)+' of 7.'
+  if(daily) ui.announcement+=' Difficulty '+(weekdayOf(number)+1)+' of 7. A try is spent at GO.'+
+    (offerLesson?' Learn the controls for free with Lesson.':'')
   if(daily && temporary) ui.announcement+=' Storage unavailable. Progress lasts until reload.'
 }
 
@@ -233,7 +248,7 @@ function dailyStatus(p,ui,screen,state,stamp) {
   const x=tall?15:12,y=tall?129:9
   vista(p)
   const next=week[weekdayOf(number+1)]
-  p.text('DAILY #'+number,x,y,gold)
+  p.text(state.daily?'DAILY #'+number:'PRACTICE',x,y,gold)
   if(screen==='loading') {
     p.text('CHECKING',x,y+21,white,2,true)
     p.text('THE LINE...',x,y+40,mint,2,true)
@@ -267,7 +282,11 @@ function dailyStatus(p,ui,screen,state,stamp) {
   const top=y+(tall?120:115),w=tall?150:132
   ui.button(ready?'daily':'practice',[x,top,w,22],ready?'DAILY CORNER':'PRACTICE',true)
   if(ready) ui.button('practice',[x,top+26,w-49,21],'PRACTICE')
-  ui.button('menu',ready?[x+w-45,top+26,45,21]:[x,top+26,w,21],'MENU')
+  else if(best) {
+    ui.button('share',[x,top+26,w-49,21],state.copied?'COPIED':'SHARE BEST')
+    if(state.copied) ui.announcement+=' Copied to clipboard.'
+  }
+  ui.button('menu',ready || best?[x+w-45,top+26,45,21]:[x,top+26,w,21],'MENU')
   ui.announcement+=' '+(ready?'New daily corner ready.':'Next corner at local midnight. '+teaser+'.')+
     (temporary?' Storage unavailable. Progress lasts until reload.':'')
 }
@@ -366,7 +385,7 @@ export function lessonDone(p,ui,{run,temporary,after}) {
   text('YOU HELD THE LINE AND',x,y+51)
   text('POWERED OUT CLEANLY.',x,y+63)
   if(temporary) text('NOT SAVED ON RELOAD',x,y+76,red)
-  ui.button('free',[x,y+87,160,22],after==='campaign'?'START CAMPAIGN':'FREE PRACTICE',true)
+  ui.button('free',[x,y+87,160,22],after==='campaign'?'START CAMPAIGN':after==='daily'?'DAILY CORNER':'FREE PRACTICE',true)
   ui.announcement='Lesson complete. '+speed+' exit. Braking gave you grip. You held the line and powered out cleanly.'+
     (temporary?' Storage unavailable. Progress lasts until reload.':'')
 }
@@ -374,8 +393,7 @@ export function lessonDone(p,ui,{run,temporary,after}) {
 function guide(p,ui) {
   const tall=p.width===180
   const steps=[['1 BRAKE','HOLD SPACE','OR THE TRACK'],['2 TURN IN','RELEASE TO','START TURNING'],['3 THROTTLE','TAP ONCE','ON EXIT']]
-  if(!tall) p.text('ACT AT EACH NOW!',163,16,gold)
-  else p.text('ACT AT EACH NOW!',12,30,gold)
+  p.text('BEAT THE CLOCK',tall?12:163,tall?30:16,gold)
   steps.forEach(([name,a,b],i)=>{
     const x=tall?10:12+103*i, y=tall?44+43*i:34
     illustration(p,x+(tall?0:20),y,i)
@@ -395,8 +413,8 @@ function guide(p,ui) {
   p.text(tall?'SECONDS OFF PERFECT':'SECONDS BEHIND THE PERFECT LINE',12,y+(tall?8:6),mint)
   const medals=['PERFECT 0.03','GOLD 0.20','SILVER 0.40','BRONZE 0.95']
   medals.forEach((label,i)=>p.text(label,tall?12:[12,98,166,242][i],y+(tall?20+i*11:17),[mint,gold,white,red][i]))
-  const notes=tall?['LATER GOLDS ARE TIGHTER.','OFF ROAD: SILVER AT BEST.']:
-    ['GOLD GETS TIGHTER IN LATER ROUNDS AND DAYS.','OFF ROAD: SILVER AT BEST. PRESS R TO RETRY.']
+  const notes=tall?['MEDAL TIMES VARY BY TRACK.','OFF ROAD: SILVER AT BEST.']:
+    ['MEDAL TIMES VARY. AIM FOR NOW OR A FULL BAR.','OFF ROAD: SILVER AT BEST. PRESS R TO RETRY.']
   notes.forEach((line,i)=>p.text(line,12,y+(tall?70:28)+i*(tall?12:10)))
   ui.announcement=steps.flat().join(' ')+'. Seconds behind the perfect line. '+medals.join(', ')+'. '+notes.join(' ')
 }
@@ -488,7 +506,7 @@ function settingsScreen(p,ui,state) {
     state.damaged?'DAMAGED SAVES IGNORED':'SAVED ON THIS DEVICE')
   text(caption,tall?10:145,tall?36:15,state.temporary || state.damaged?red:gold)
   const labels=['SOUND','REDUCED MOTION']
-  const notes=['ENGINE AND RACE EFFECTS','FIXED VIEW / NO REVEAL']
+  const notes=['ENGINE AND RACE EFFECTS','NO SHAKE OR REVEAL']
   for(const [i,on] of [state.sound,state.reduced].entries()) {
     const y=tall?56+i*67:37+i*39
     const h=tall?31:28
@@ -566,7 +584,7 @@ export function menus(p,ui,screen,state,stamp) {
 }
 
 const cards={
-  title:['ONE CORNER','DAILY HAS THREE TRIES','AND GETS HARDER FROM','MONDAY TO SUNDAY. THE','REST IS UNLIMITED.'],
+  title:['ONE CORNER','RACE THE CLOCK WITH','SPACE OR TOUCH. PRACTICE','IS FREE. DAILY GIVES','YOU THREE TRIES.'],
   campaign:['CAMPAIGN','BRONZE IS ONE STAR,','SILVER TWO, GOLD THREE.','PERFECT TURNS THEM','GREEN. RETRY FREELY.'],
   loading:['PREVIEW','CHECKING YOUR CORNER','AND FINDING A CLEAN','LINE TO THE FINISH.'],
   preview:['THE LINE','THE GREEN LINE IS BEST.','HOLD SPACE OR TOUCH,','RELEASE, THEN TAP.','WATCH FOR NOW!'],
@@ -575,7 +593,7 @@ const cards={
   lesson:['LESSON','THE CAR WAITS AT NOW.','USE SPACE OR THE PAD','AT THE BOTTOM. TAKE','YOUR TIME.'],
   lessonDone:['PRACTICE','NOW TRY AT FULL SPEED.','RETRY THE SAME BEND OR','GO BACK TO THE MAP FOR','A NEW CORNER.'],
   stats:['STREAK','FINISH ONE DAILY PER','DAY. ONE MISSED DAY A','WEEK IS FORGIVEN. A','SECOND ONE RESETS IT.'],
-  settings:['SETTINGS','SOUND OFF MUTES AUDIO.','REDUCED MOTION FIXES','THE CAMERA AND SKIPS','THE RESULT ANIMATION.'],
+  settings:['SETTINGS','SOUND OFF MUTES AUDIO.','REDUCED MOTION STOPS','SHAKE AND SKIPS THE','RESULT ANIMATION.'],
   reset:['RESET DATA','CANCEL KEEPS ALL DATA.','ERASE DELETES YOUR','RECORDS HERE. YOU','CANNOT UNDO THIS.'],
   countdown:['GET READY','WAIT FOR GO. THEN HOLD','AT THE FIRST NOW CUE.','RESUMING NEVER COSTS','AN EXTRA TRY.'],
   race:['DRIVING','HOLD TO BRAKE. RELEASE','TO TURN. TAP FOR GAS.','WHITE CAR: YOUR BEST.','ESC PAUSES. R RETRIES.'],
@@ -615,6 +633,17 @@ export function modal(p,ui,state) {
   } else {
     if(screen==='help') {
       const [name,...lines]=cards[state.under]
+      const assistance=state.reference?.help ?? 2
+      if(state.under==='preview') {
+        lines[3]=['BRAKE BEFORE RED BOARD.','ACT AS EACH BAR FILLS.','ACT AT EACH NOW CUE.'][assistance]
+      }
+      if(state.under==='countdown' && assistance<2) {
+        lines[1]=assistance?'AS THE BAR FILLS.':'BEFORE THE RED BOARD.'
+      }
+      if(state.under==='race' && daily) lines[3]='ESC PAUSES THE RUN.'
+      if(state.under==='lessonDone' && state.after!=='practice') {
+        lines.splice(0,4,'NOW TRY AT FULL SPEED.',state.after==='daily'?'GO USES ONE DAILY TRY.':'WIN STARS FOR MEDALS.')
+      }
       if(daily && state.under==='result' && used===3) {
         lines[2]='ESC FOR DAILY BEST.'
         lines[3]='MENU GOES HOME.'
@@ -623,7 +652,7 @@ export function modal(p,ui,state) {
         lines[2]='R RETRIES. ESC OR SWIPE'
         lines[3]='RIGHT FOR THE MAP.'
       }
-      if(!daily && !state.round && state.under==='preview') {
+      if(!daily && !state.round && state.under==='preview' && assistance===2) {
         lines[3]='NEW CORNER CHANGES MAP.'
       }
       text(name,x+10,y+12,gold,2,true)
