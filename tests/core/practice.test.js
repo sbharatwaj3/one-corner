@@ -130,7 +130,7 @@ test('twenty free runs, ten consecutive retries and new maps leave a real daily 
   let now=0
   function race(id) {
     activate(id,now)
-    now+=3000
+    now+=id==='retry'?800:3000
     tick(now)
     const ref=state.reference
     ref.inputs.forEach((n,i)=>input(1,i!==1,now+ms(n)))

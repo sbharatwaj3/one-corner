@@ -1,6 +1,6 @@
 import {HZ,course,onMap} from './simulation.js'
 import {ink,white,tar,red,gold,mint,grass,pine} from './pixels.js'
-import {scenery,path,outline,bounds} from './scene.js'
+import {scenery,path,outline,bounds,brakeLines} from './scene.js'
 
 // A fixed-scale map lets the camera scroll in whole pixels. Rotate the
 // world in portrait, leaving the signs, trees and instrument panel upright.
@@ -195,6 +195,7 @@ export function driving(p,portrait,track=course,ox=0,oy=0) {
   return function drive(run,reference,coast,reduced=false,ghost=null) {
     if(line!==reference) {
       if(line) bg.data.set(scenery(map).data)
+      brakeLines(bg,map,reference)
       path(bg,map,(reference.best ?? reference).trace,mint,true)
       line=reference
     }

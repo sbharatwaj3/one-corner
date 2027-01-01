@@ -219,7 +219,7 @@ test('a run that can no longer finish ends within seconds',()=>{
   assert.ok(longest>0 && longest<=3100,'waited '+longest+' ms')
 })
 
-test('every retry counts 3, 2, 1 and the ghost is your best run',()=>{
+test('a retry is rolling in under a second and the ghost is your best run',()=>{
   const game=open()
   const {state,activate,tick}=game
   activate('campaign')
@@ -227,8 +227,8 @@ test('every retry counts 3, 2, 1 and the ghost is your best run',()=>{
   run(game,'start',inputsOf(state.reference,6))
   assert.equal(state.ghost,null)
   activate('retry',game.now)
-  assert.equal(state.count,3)
-  tick(game.now+3000)
+  assert.equal(state.count,1)
+  tick(game.now+800)
   assert.equal(state.screen,'race')
   const trace=[]
   replay(state.rival.inputs,trace,state.reference.track)
@@ -237,8 +237,8 @@ test('every retry counts 3, 2, 1 and the ghost is your best run',()=>{
   activate('daily')
   run(game,'start',inputsOf(state.reference))
   activate('retry',game.now)
-  assert.equal(state.count,3)
-  tick(game.now+3000)
+  assert.equal(state.count,1)
+  tick(game.now+800)
   assert.ok(state.ghost.length>50)
   // A damaged save cannot break the next run.
   const [key,value]=[...game.store.map].find(([k])=>k.startsWith('one-corner.daily.'))
@@ -342,18 +342,18 @@ test('the picture fills any size and keeps every control on it',()=>{
 test('the next medal is always named with the distance left',()=>{
   const ref={time:10,gold:0.1}
   const at=(time,more={})=>chase({time,reason:'finish',offTime:0,inputs:[1,2,3],...more},ref)
-  assert.equal(at(10.05),'PERFECT -0.02')
+  assert.equal(at(10.05),'PERFECT -0.04')
   assert.equal(at(10.13),'GOLD -0.03')
   assert.equal(at(10.5),'SILVER -0.10')
   assert.equal(at(11),'BRONZE -0.05')
-  assert.equal(at(10.01),'')
+  assert.equal(at(10.005),'')
   assert.equal(at(10.13,{reason:'wide'}),'')
   assert.equal(stars({medal:'PERFECT'}),3)
   assert.equal(stars({medal:'BRONZE'}),1)
   assert.equal(stars(undefined),0)
 })
 
-test('each start plays three beeps and a higher one for GO, and none with sound off',()=>{
+test('a first start plays three beeps and GO, a retry one beep and GO, and none with sound off',()=>{
   const calls=[]
   const audio={...silent,beep:go=>calls.push(go?'GO':'beep')}
   const nav=navigation(pine,audio,()=>{},()=>new Date(2027,0,4,12),dailyBook(storage()))
@@ -368,7 +368,7 @@ test('each start plays three beeps and a higher one for GO, and none with sound 
   start('start',0)
   assert.deepEqual(calls,['beep','beep','beep','GO'])
   start('restart',4000)
-  assert.deepEqual(calls,['beep','beep','beep','GO'])
+  assert.deepEqual(calls,['beep','GO'])
   nav.state.sound=false
   start('restart',8000)
   assert.deepEqual(calls,[])

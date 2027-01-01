@@ -242,6 +242,16 @@ function signs(p,view,boards,flags=true) {
   }
 }
 
+// A red line across the road where the cue line brakes, for every corner.
+export function brakeLines(p,view,{track,trace,inputs,legs}) {
+  for(const [i,leg] of (track.legs ?? [track]).entries()) {
+    const x=legs?legs[i].marks[0]?.[0]:trace[Math.round(inputs[0]/4)]?.[0]
+    if(x===undefined) continue
+    const {project}=legView(view,leg), hw=leg.halfWidth-1
+    for(let d=0;d<=2.5;d+=0.5) p.line(...project(x+d,-hw),...project(x+d,hw),red)
+  }
+}
+
 // At this size only the shape of the road matters.
 function ribbon(p,view,random) {
   const find=finder(view.track), {legs}=view.track

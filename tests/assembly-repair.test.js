@@ -74,10 +74,10 @@ function viewShowsText(view, label) {
 
 test('arrow keys do not steal focus from driving controls during race or lesson', async t => {
   const game = await openGame(t)
-  // Menus still respond to arrow keys normally.
-  assert.equal(game.focused(), 'daily')
-  game.down('ArrowDown')
-  game.up('ArrowDown')
+  // A first visit points at the lesson. Menus still respond to arrow keys.
+  assert.equal(game.focused(), 'practice')
+  game.down('ArrowUp')
+  game.up('ArrowUp')
   assert.equal(game.focused(), 'campaign')
 
   // First practice entry opens the lesson.
@@ -132,8 +132,8 @@ test('medal thresholds match the rounded hundredth-second gap shown on the resul
     inputs: [3 * HZ, 3.5 * HZ + 12, 8 * HZ]
   })
   const cases = [
-    [10.024, 'PERFECT', '+0.02 S'],
-    [10.034, 'PERFECT', '+0.03 S'],
+    [10.014, 'PERFECT', '+0.01 S'],
+    [10.016, 'GOLD', '+0.02 S'],
     [10.036, 'GOLD', '+0.04 S'],
     [10.200, 'GOLD', '+0.20 S'],
     [10.204, 'GOLD', '+0.20 S'],
@@ -242,13 +242,13 @@ test('R retries, hover moves the highlight, and an unexpected error returns to a
   assert.equal(game.buttons()[0].dataset.id, 'retry')
   game.down('KeyR')
   game.up('KeyR')
-  assert.match(game.status(), /Starting 3/)
+  assert.match(game.status(), /Starting 1/)
   game.wait(3100)
   assert.equal(game.focused(), 'drive')
   // R restarts a free run, but never throws away a daily try.
   game.down('KeyR')
   game.up('KeyR')
-  assert.match(game.status(), /Starting 3/)
+  assert.match(game.status(), /Starting 1/)
   game.down('Escape')
   game.up('Escape')
   game.down('Escape')
@@ -278,7 +278,7 @@ test('R retries, hover moves the highlight, and an unexpected error returns to a
   game.wait(700)
   game.down('Space')
   game.up('Space')
-  assert.match(game.status(), /Starting 3/)
+  assert.match(game.status(), /Starting 1/)
 
   window.dispatchEvent(new Event('error'))
   assert.equal(game.focused(), 'daily')

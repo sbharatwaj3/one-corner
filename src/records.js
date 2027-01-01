@@ -169,11 +169,12 @@ export function dailyBook(storage) {
       damaged=true
     return {
       sound:typeof value?.sound==='boolean'?value.sound:true,
-      reduced:typeof value?.reduced==='boolean'?value.reduced:systemMotion()
+      reduced:typeof value?.reduced==='boolean'?value.reduced:systemMotion(),
+      taps:value?.taps===true
     }
   }
-  function saveSettings({sound,reduced}) {
-    put(settingsKey,JSON.stringify({sound,reduced}))
+  function saveSettings({sound,reduced,taps=false}) {
+    put(settingsKey,JSON.stringify({sound,reduced,taps}))
   }
   function reset() {
     const keys=[...numbers()].map(day=>dailyPrefix+day)

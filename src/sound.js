@@ -24,7 +24,8 @@ export function sound() {
     update:car=>voices?.update(car),
     finish:success=>voices?.finish(success),
     stamp:()=>voices?.stamp(),
-    beep:go=>voices?.beep(go)
+    beep:go=>voices?.beep(go),
+    call:hit=>voices?.call(hit)
   }
 }
 
@@ -133,5 +134,10 @@ function synth(ctx) {
     if(go) transient(1320,1320,0.5,0.42,0.3)
     else transient(660,660,0.17,0.42,0.11)
   }
-  return {update,silence,finish,stamp,beep}
+  // A bright ping for an input right on its cue, a dull tick for the rest.
+  function call(hit) {
+    if(hit) transient(1180,1770,0.22,0.4,0.05)
+    else transient(330,250,0.08,0.3)
+  }
+  return {update,silence,finish,stamp,beep,call}
 }

@@ -160,6 +160,8 @@ function makeButton(id) {
 function paint(requested,resized=false) {
   let ui=view.draw(state)
   const changed=lastScreen!==state.screen
+  // Point a first-time player at the lesson.
+  if(changed && !requested && state.screen==='title' && !state.learned) requested='practice'
   const signature=ui.controls.map(c=>c.id).join('/')
   const replace=changed || signature!==previous
   if(replace) {

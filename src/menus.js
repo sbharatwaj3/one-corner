@@ -80,7 +80,8 @@ function title(p,ui,state) {
   for(let i=0;i<5;i++) for(let j=0;j<3;j++) if((i+j)%2===0) box(x+i*3,tag+j*3,3,3,white)
   const left=3-(state.used ?? 0)
   const status=left===0?'DONE':left===1?'1 TRY':left+' TRIES'
-  text('DAILY #'+state.number,x+22,tag+1)
+  // A streak of two or more days is worth showing off.
+  text(state.streak>1?state.streak+' DAY STREAK':'DAILY #'+state.number,x+22,tag+1)
   text(status,x+99,tag+1,gold)
   const width=tall?160:130
   entries.forEach(([id,label,icon],i)=>{
@@ -142,11 +143,11 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,
   const best=rival?'BEST '+(rival.medal || rival.time.toFixed(2)+' S'):'UNLIMITED'
   const offerLesson=daily && !learned
   const tries=daily?'TRY '+(used+1)+' OF 3':best
-  const guide=['BOARDS ONLY','BAR ONLY',''][help]
+  const guide=['RED LINE ONLY','LINE AND BAR',''][help]
   const note=round?rounds[round-1].note:guide
   const x=tall?(right?100:8):12,y=tall?100:(right?66:8)
   const panelWidth=180
-  plate(p,x-6,y-6,tall?84:panelWidth+12,tall?(round || (daily && !offerLesson)?168:191):96,ink)
+  plate(p,x-6,y-6,tall?84:panelWidth+12,tall?(round || (daily && !offerLesson)?168:191):91,ink)
   p.text(mode,x,y+(tall?0:3),gold)
   if(tall) {
     name.split(' ').forEach((word,i)=>p.text(word,x,y+13+i*17,white,2,true))
@@ -164,7 +165,7 @@ export function preview(p,ui,{daily,round,number,used,reference,temporary,rival,
   }
   if(daily && !(tall && (guide || temporary))) pips(p,number,tall?x:x+66,y+(tall?99:48))
   if(daily && temporary) p.text('NO SAVES',tall?x:x+113,y+(tall?99:48),red)
-  else if(tall && (daily || round)) p.text(guide,x,y+99)
+  else if(tall && (daily || round)) p.text(guide.replace(' ONLY',''),x,y+99)
   else if(!tall && note) p.text(note,round?x:x+panelWidth-6*note.length,y+48,round?mint:white)
   const top=y+(tall?110:61)
   if(offerLesson) {
@@ -392,7 +393,7 @@ export function lessonDone(p,ui,{run,temporary,after}) {
 
 function guide(p,ui) {
   const tall=p.width===180
-  const steps=[['1 BRAKE','HOLD SPACE','OR THE TRACK'],['2 TURN IN','RELEASE TO','START TURNING'],['3 THROTTLE','TAP ONCE','ON EXIT']]
+  const steps=[['1 BRAKE','HOLD SPACE','AT THE RED LINE'],['2 TURN IN','RELEASE TO','START TURNING'],['3 THROTTLE','TAP ONCE','ON EXIT']]
   p.text('BEAT THE CLOCK',tall?12:163,tall?30:16,gold)
   steps.forEach(([name,a,b],i)=>{
     const x=tall?10:12+103*i, y=tall?44+43*i:34
@@ -411,7 +412,7 @@ function guide(p,ui) {
   const y=tall?173:102
   p.box(10,y,p.width-20,1,tar)
   p.text(tall?'SECONDS OFF PERFECT':'SECONDS BEHIND THE PERFECT LINE',12,y+(tall?8:6),mint)
-  const medals=['PERFECT 0.03','GOLD 0.20','SILVER 0.40','BRONZE 0.95']
+  const medals=['PERFECT 0.01','GOLD 0.20','SILVER 0.40','BRONZE 0.95']
   medals.forEach((label,i)=>p.text(label,tall?12:[12,98,166,242][i],y+(tall?20+i*11:17),[mint,gold,white,red][i]))
   const notes=tall?['MEDAL TIMES VARY BY TRACK.','OFF ROAD: SILVER AT BEST.']:
     ['MEDAL TIMES VARY. AIM FOR NOW OR A FULL BAR.','OFF ROAD: SILVER AT BEST. PRESS R TO RETRY.']
@@ -505,30 +506,34 @@ function settingsScreen(p,ui,state) {
   const caption=state.resetNotice || (state.temporary?'NO SAVES AFTER RELOAD':
     state.damaged?'DAMAGED SAVES IGNORED':'SAVED ON THIS DEVICE')
   text(caption,tall?10:145,tall?36:15,state.temporary || state.damaged?red:gold)
-  const labels=['SOUND','REDUCED MOTION']
-  const notes=['ENGINE AND RACE EFFECTS','NO SHAKE OR REVEAL']
-  for(const [i,on] of [state.sound,state.reduced].entries()) {
-    const y=tall?56+i*67:37+i*39
-    const h=tall?31:28
+  const labels=['SOUND','REDUCED MOTION','TAP CONTROLS']
+  const notes=['ENGINE AND RACE EFFECTS','NO SHAKE OR REVEAL','TAP TO BRAKE, TAP TO TURN']
+  const ids=['sound','motion','taps']
+  for(const [i,on] of [state.sound,state.reduced,!!state.taps].entries()) {
+    const y=tall?52+i*48:33+i*29
+    const h=tall?29:25
     const width=tall?160:152
     const cy=y+Math.floor(h/2)
-    const lit=ui.lit(i?'motion':'sound'),c=lit?ink:white
+    const lit=ui.lit(ids[i]),c=lit?ink:white
     plate(p,10,y,width,h,lit?mint:tar)
     if(i===0) {
       box(17,cy-3,4,7,c)
       for(let k=0;k<5;k++) box(20+k,cy-2-k,1,5+2*k,c)
       for(let k=-3;k<=3;k++) p.pixel(29-Math.floor(Math.abs(k)/2),cy+k,c)
-    } else {
+    } else if(i===1) {
       for(let k=-4;k<=4;k++) for(const dx of [0,6])
         box(21+dx-Math.abs(k),cy+k,3,1,c)
+    } else {
+      box(21,cy-4,3,8,c)
+      box(17,cy+3,11,2,c)
     }
     text(labels[i],35,cy-3,c)
     plate(p,width-29,cy-8,34,16,on && !lit?mint:ink)
     center(p,on?'ON':'OFF',width-12,cy-3,on?lit?mint:ink:white)
-    ui.add(i?'motion':'sound',[10,y,width,h],labels[i],false,on)
-    text(notes[i],tall?11:173,tall?y+h+8:cy-3)
+    ui.add(ids[i],[10,y,width,h],labels[i],false,on)
+    text(notes[i],tall?11:170,tall?y+h+5:cy-3)
   }
-  const y=tall?190:115
+  const y=tall?200:125
   box(10,y,w-20,1,tar)
   const reset=tall?[10,220,160,26]:[10,137,144,26]
   const lit=ui.lit('reset')
@@ -539,7 +544,7 @@ function settingsScreen(p,ui,state) {
   if(tall) text('CONFIRM BEFORE ERASING',11,255)
   ui.button('back',tall?[10,282,160,26]:[166,137,144,26],'BACK',true)
   ui.announcement='Settings. Sound '+(state.sound?'on':'off')+'. Reduced motion '+
-    (state.reduced?'on':'off')+'. '+caption+'. Reset data requires confirmation.'+storageWarning(state)
+    (state.reduced?'on':'off')+'. Tap controls '+(state.taps?'on':'off')+'. '+caption+'. Reset data requires confirmation.'+storageWarning(state)
 }
 
 function resetScreen(p,ui,state) {
@@ -635,10 +640,10 @@ export function modal(p,ui,state) {
       const [name,...lines]=cards[state.under]
       const assistance=state.reference?.help ?? 2
       if(state.under==='preview') {
-        lines[3]=['BRAKE BEFORE RED BOARD.','ACT AS EACH BAR FILLS.','ACT AT EACH NOW CUE.'][assistance]
+        lines[3]=['BRAKE AT THE RED LINE.','ACT AS EACH BAR FILLS.','ACT AT EACH NOW CUE.'][assistance]
       }
       if(state.under==='countdown' && assistance<2) {
-        lines[1]=assistance?'AS THE BAR FILLS.':'BEFORE THE RED BOARD.'
+        lines[1]=assistance?'AS THE BAR FILLS.':'AT THE RED LINE.'
       }
       if(state.under==='race' && daily) lines[3]='ESC PAUSES THE RUN.'
       if(state.under==='lessonDone' && state.after!=='practice') {

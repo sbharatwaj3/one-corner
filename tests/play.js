@@ -68,8 +68,6 @@ assert.deepEqual(buttons().map(b=>b.dataset.id),['daily','campaign','practice','
 advance(5000)
 expect('DAILY CORNER')
 tap('ArrowDown')
-tap('ArrowDown')
-tap('ArrowDown')
 assert.equal(document.activeElement,get('guide'))
 click('help')
 expect('BACK')
@@ -147,7 +145,7 @@ window.fire('resize')
 // 390 x 844 fits a 2x picture, 196 x 422 once it reaches every edge.
 assert.equal(lastFrame.length,196*422*4)
 click('retry')
-advance(now+3000)
+advance(now+800)
 expect('HOLD TO BRAKE')
 const [brake,turn,gas]=ref.inputs
 const pausedStart=now+3000
@@ -186,7 +184,7 @@ assert.match(controls['[role=status]'].textContent,/RAN WIDE/)
 for(const touch of [true,false]) {
   const press=()=>touch?pointer('pointerdown'):key('keydown')
   const release=()=>touch?pointer('pointerup'):key('keyup')
-  const origin=now+3000
+  const origin=now+800
   if(touch) click('retry')
   else tap()
   advance(origin)
@@ -245,7 +243,7 @@ pointer('pointerdown')
 pointer('pointercancel')
 expect('RESUME')
 click('restart')
-advance(now+3000)
+advance(now+800)
 tap('Escape')
 expect('RESUME')
 tap()

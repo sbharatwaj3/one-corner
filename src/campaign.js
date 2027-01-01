@@ -11,7 +11,7 @@ export const rounds=[
   {name:'MIST BAY',shape:'BEND',catches:['WET'],help:1,row:[706002,319,354,970,316,346,972,7],note:'WET ROAD. BRAKE EARLIER.'},
   {name:'WOLF RUN',shape:'S-BEND',catches:[],help:1,row:[707054,229,283,539,229,281,535,5],note:'ONE BRAKE FOR BOTH BENDS.'},
   {name:'BEAR LOOP',shape:'DOUBLE',catches:[],help:1,row:[708008,345,445,948,345,446,943,6],note:'TWO BENDS THE SAME WAY.'},
-  {name:'RAVEN ROCK',shape:'S-BEND',catches:['CURB'],help:0,row:[709049,251,284,738,249,278,739,4],note:'NO BAR. READ THE BOARDS.'},
+  {name:'RAVEN ROCK',shape:'S-BEND',catches:['CURB'],help:0,row:[709049,251,284,738,249,278,739,4],note:'NO BAR. WATCH THE RED LINE.'},
   {name:'FIR FOREST',shape:'CHICANE',catches:[],help:0,row:[710001,266,307,490,266,306,486,4],note:'TIGHT, QUICK AND TWICE.'},
   {name:'STORM LAKE',shape:'S-BEND',catches:['WET','BUMPS'],help:0,row:[711024,212,268,547,212,268,540,4],note:'WET AND ROUGH. BRAKE EARLY.'},
   {name:'SUMMIT RUN',shape:'CHICANE',catches:['WET','CURB'],help:0,row:[712310,232,287,568,231,281,564,5],note:'ALL OF IT, ALL AT ONCE.'},

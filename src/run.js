@@ -51,7 +51,9 @@ export class Run {
       this.early = car.tick
       return false
     }
+    const cue = this.reference && cuesFor(car, this.reference)[car.inputs.length]
     if (!act(car, action)) return false
+    if (cue !== undefined) this.call = {tick:car.tick, off:(car.tick - cue) / HZ}
     if (car.inputs.length > 1) this.lost = hopeless(car)
     return true
   }

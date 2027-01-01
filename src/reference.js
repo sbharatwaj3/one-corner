@@ -117,9 +117,10 @@ export function signed(gap) {
   return (n>=0?'+':'')+n.toFixed(2)
 }
 
-export const medals={PERFECT:0.03,GOLD:0.20,SILVER:0.40,BRONZE:0.95}
+// PERFECT worked at 0.03 until a practised player hit it most Mondays. Old saves keep their medal.
+export const medals={PERFECT:0.01,GOLD:0.20,SILVER:0.40,BRONZE:0.95}
 // Three corners add up three sets of small mistakes.
-const linked={PERFECT:0.15,GOLD:0.45,SILVER:1.00,BRONZE:3.00}
+const linked={PERFECT:0.10,GOLD:0.45,SILVER:1.00,BRONZE:3.00}
 export function cutoffs({track,gold}) {
   const all=track?.legs?linked:medals
   return {...all,GOLD:gold ?? all.GOLD}
@@ -141,6 +142,13 @@ export function cuesFor(car, reference) {
   const wait=ahead>0?(v-Math.sqrt(Math.max(0,v*v-2*brakes*ahead)))/brakes:ahead/Math.max(v,5)
   const turn=inputs[1] ?? (inputs.length?tick+Math.round(wait*HZ):brake+plan[1]-plan[0])
   return [brake,turn,inputs[2] ?? turn+plan[2]-plan[1]]
+}
+
+// How well an input was timed, in seconds from its cue.
+export const spotOn=0.04
+export function timed(off) {
+  return Math.abs(off)<=spotOn?'SPOT ON':Math.abs(off)<=0.1?'GOOD':
+    (off<0?'EARLY ':'LATE ')+Math.abs(off).toFixed(2)
 }
 
 // How far behind the perfect run each corner put you.
@@ -186,7 +194,7 @@ function coach(run, reference, medal) {
 }
 
 function advice(run, reference, medal) {
-  if (!run.inputs.length) return ['BRAKE BEFORE THE RED BOARD','BRAKE AS THE BAR FILLS','HOLD TO BRAKE AT NOW'][reference.help ?? 2]
+  if (!run.inputs.length) return ['BRAKE AT THE RED LINE','BRAKE AS THE BAR FILLS','HOLD TO BRAKE AT NOW'][reference.help ?? 2]
   if (run.inputs[0]===run.inputs[1]) return 'HOLD THE BRAKE LONGER'
   if (run.inputs.length === 1) return 'RELEASE TO START TURNING'
   if (run.inputs.length === 2 && run.reason === 'finish') return 'TAP FOR GAS AFTER APEX'

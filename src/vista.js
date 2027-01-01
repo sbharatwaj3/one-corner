@@ -53,6 +53,11 @@ export function vista(page) {
     fir(x,92,4+rand(6)+Math.floor(d*0.16),ink)
   }
   for(const x of [20,31,44,60,163,176,181]) fir(x,96,32+rand(39),ink)
+  for(const [x,y] of [[72,37],[80,41],[88,36]]) {
+    box(x,y,2,1,ink)
+    box(x+2,y+1,2,1,ink)
+    box(x+4,y,2,1,ink)
+  }
   // Reflect the hills and trees past the left edge, then add the one sun.
   for(let y=0;y<oy+90;y++) for(let x=0;x<ox;x++) {
     const far=(ox-1-x)%360

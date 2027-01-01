@@ -1,5 +1,5 @@
 import { Run, Lesson } from './run.js'
-import { compare, signed, legCount } from './reference.js'
+import { compare, signed, legCount, spotOn } from './reference.js'
 import { impact, revealDuration } from './ui.js'
 import { dailyCorner, practiceCorner, campaignCorner, cornerNumber } from './daily.js'
 import { dailyBook, bestFinish, stars, rules } from './records.js'
@@ -8,6 +8,8 @@ import { HZ, replay } from './simulation.js'
 
 export {cornerNumber}
 const session=()=>({runs:0, finishes:0, best:0, PERFECT:0, GOLD:0, SILVER:0, BRONZE:0})
+
+export const retryDelay=800
 
 export function resultLine(state) {
   if(state.screen==='complete') {
@@ -50,6 +52,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     storageStatus()
   }
   updateRecord()
+  state.streak=book.history(state.number).streak
   function loadCampaign() {
     state.results=book.campaign()
     state.stars=Object.values(state.results).reduce((sum,r)=>sum+stars(r),0)
@@ -69,6 +72,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     show('campaign',target)
   }
   function round(number) {
+    state.lacking=0
     loadCampaign()
     if(!rounds[number-1] || needed(number)>state.stars) return
     state.daily=false
@@ -117,6 +121,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
     state.run=null
     refreshDate()
     updateRecord()
+    state.streak=book.history(state.number).streak
     show('title',focus)
   }
   let lastPractice=reference.track
@@ -155,6 +160,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   let pending
   function loadLine(line) {
     pending=line
+    state.lacking=0
     function accept(ref) {
       state.reference=ref
       if(!state.daily) lastPractice=ref.track
@@ -177,17 +183,20 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       }
     })
   }
-  function countdown(now,resume=false,focus) {
+  // The first start counts 3-2-1. A retry goes almost at once.
+  function countdown(now,resume=false,focus,quick=false) {
     if(!resume) {
       if(state.daily && state.used>=3) return
       state.run=null
+      // After two tries without a medal, the next timing aid comes back.
+      state.assist=state.lacking>=2
     }
     if(state.sound) {
       audio.start()
       audio.beep()
     }
-    state.count=3
-    goAt=now+3000
+    state.count=quick?1:3
+    goAt=now+(quick?retryDelay:3000)
     countdownFocus=focus
     show('countdown')
   }
@@ -204,6 +213,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       return show('lessonDone')
     }
     const {medal}=compare(result,state.reference)
+    state.lacking=medal?0:(state.lacking || 0)+1
     const scored={...result,medal}
     // Keep the mark this run had to beat, then see whether it did.
     state.mark=state.daily?state.best:state.rival
@@ -358,7 +368,9 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       }
       case 'sound':
       case 'motion':
+      case 'taps':
         if(id==='sound') state.sound=!state.sound
+        else if(id==='taps') state.taps=!state.taps
         else state.reduced=!state.reduced
         if(!state.sound) audio.pause()
         state.resetNotice=''
@@ -380,9 +392,9 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         updateRecord()
         show('settings','back')
         break
-      case 'restart': return state.run instanceof Lesson?lesson(now,afterLesson):countdown(now)
+      case 'restart': return state.run instanceof Lesson?lesson(now,afterLesson):countdown(now,false,undefined,true)
       case 'start': countdown(now); break
-      case 'retry': countdown(now); break
+      case 'retry': countdown(now,false,undefined,true); break
       case 'pause': pause(now); break
       case 'resume': countdown(now,!!state.run); break
       case 'menu': menu(); break
@@ -393,9 +405,17 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         break
     }
   }
+  // With tap controls a second press lifts off the brake, so nothing is held.
   function coachInput(source,down,now) {
     const run=state.run
     if(run.car.inputs.length===3) return
+    if(state.taps) {
+      if(!down) return
+      state.regrip=false
+      if(!run.waiting) { state.early=true; return notify() }
+      down=run.car.inputs.length!==1
+      held=down?null:source
+    }
     if(state.regrip) {
       if(!down) return
       held=source
@@ -421,7 +441,12 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
   function input(source,down,now) {
     if(state.screen==='lesson') return coachInput(source,down,now)
     if(state.screen!=='race') return
-    if(down) {
+    let lift=false
+    if(state.taps) {
+      if(!down) return
+      state.regrip=false
+      lift=state.run.car.inputs.length===1
+    } else if(down) {
       if(held!==null) return
       held=source
       state.regrip=false
@@ -429,7 +454,8 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
       if(held!==source) return
       held=null
     }
-    const accepted=state.run.input(now,down?'down':'up')
+    const accepted=state.run.input(now,down && !lift?'down':'up')
+    if(accepted && state.sound && state.run.call) audio.call?.(Math.abs(state.run.call.off)<=spotOn)
     state.early=down && !accepted && !state.run.car.inputs.length
     if(state.run.car.result) finish(now)
     else notify()
@@ -481,7 +507,7 @@ export function navigation(reference,audio,notify,today=()=>new Date(),book=dail
         state.run=new Run(goAt,track,inputs[0]-HZ,state.reference)
         state.ghost=ghostOf(state.daily?state.best:state.rival,track)
       }
-      state.regrip=state.run.car.inputs.length===1
+      state.regrip=!state.taps && state.run.car.inputs.length===1
       show(state.run instanceof Lesson?'lesson':'race',countdownFocus)
     }
     if(state.screen==='lesson') {

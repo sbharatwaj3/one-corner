@@ -114,7 +114,7 @@ test('no-cue challenges give advice the player can actually follow',()=>{
   for(const n of [371,374,375]) {
     const ref=dailyCorner(n)
     const {tip}=compare(replay([],undefined,ref.track),ref)
-    assert.match(tip,ref.help===1?/BAR/:/BEFORE THE RED BOARD/)
+    assert.match(tip,ref.help===1?/BAR/:/RED LINE/)
   }
   // The red board stands 60 m out. Every boards-only corner brakes before it.
   const days=Array.from({length:60},(_,i)=>[374+7*i,375+7*i]).flat().map(dailyCorner)

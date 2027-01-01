@@ -1,12 +1,13 @@
 import { surface, white, tar, ink, mint, red, gold } from './pixels.js'
-import { layout, scenery, drawCar, path, numbers } from './scene.js'
+import { layout, scenery, drawCar, path, numbers, brakeLines } from './scene.js'
 import { createCar, course, HZ } from './simulation.js'
-import { compare, cutoffs, cuesFor, splitGaps, legCount, signed } from './reference.js'
+import { compare, cutoffs, cuesFor, splitGaps, legCount, signed, timed } from './reference.js'
 import { rounds, needed } from './campaign.js'
 import { driving } from './driving.js'
 import { plate, menus, modal, buttonsFor, preview, tools, lessonPanel, lessonDone, starRow } from './menus.js'
 
 const cues = ['HOLD TO BRAKE','RELEASE TO TURN','TAP FOR GAS','FULL THROTTLE']
+const tapCues = ['TAP TO BRAKE','TAP TO TURN','TAP FOR GAS','FULL THROTTLE']
 const accents = [red,gold,mint,mint]
 
 // The black panel in the top corner, with one clean yellow edge.
@@ -20,13 +21,13 @@ function banner(p,w,h) {
   }
 }
 
-function instructions(p,tall,daily) {
+function instructions(p,tall,daily,taps) {
   const {height:h,width:w,box,pixel,text}=p
   const y=h-(tall?30:24)
-  p.bleed(0,y,w,h-y,ink)
+  p.bleed(0,y-5,w,h-y+5,ink)
   const hint=daily?'SPACE/TOUCH - GO USES 1 TRY':'SPACE OR TOUCH'
-  text(hint,w/2-hint.length*3,y+1,mint)
-  const steps=[['HOLD','BRAKE'],['RELEASE','TURN'],['TAP','GAS']]
+  text(hint,w/2-hint.length*3,y-1,mint)
+  const steps=taps?[['TAP','BRAKE'],['TAP','TURN'],['TAP','GAS']]:[['HOLD','BRAKE'],['RELEASE','TURN'],['TAP','GAS']]
   for(let i=0;i<3;i++) {
     const x= (tall?[30,90,150]:[52,161,267])[i]
     const [a,b]=steps[i]
@@ -56,7 +57,7 @@ function instructions(p,tall,daily) {
   }
 }
 
-function timing(p,tall,car,reference,regrip=false,early=false) {
+function timing(p,tall,car,reference,regrip=false,early=false,{assist,taps}={}) {
   const {box,text,width:w,height:h}=p
   const phase=car.inputs.length
   const color=accents[phase]
@@ -68,7 +69,7 @@ function timing(p,tall,car,reference,regrip=false,early=false) {
   if(car.legs) text('CORNER '+(car.leg+1)+(tall?'':'/'+car.legs.length),89,6,gold)
   const y=h-(tall?46:32)
   box(0,y,w,h-y,ink)
-  const cue=early?'TOO EARLY':regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?['HOLD BRAKE','RELEASE','TAP GAS','FULL GAS'][phase]:cues[phase]
+  const cue=early?'TOO EARLY':regrip?(tall?'RE-HOLD':'HOLD THEN RELEASE'):tall?[taps?'TAP BRAKE':'HOLD BRAKE',taps?'TAP TURN':'RELEASE','TAP GAS','FULL GAS'][phase]:(taps?tapCues:cues)[phase]
   const baseline=y+(tall?11:7)
   const x=tall?7:13
   text(cue,x,baseline,early?gold:color,2,true)
@@ -78,7 +79,7 @@ function timing(p,tall,car,reference,regrip=false,early=false) {
     return
   }
   // Later in the week you judge the corner by its boards alone.
-  const {help=2}=reference
+  const help=Math.min(2,(reference.help ?? 2)+(assist?1:0))
   if(!help) return
   const marks=cuesFor(car,reference)
   const remaining = Math.max(0,marks[phase]-car.tick)/HZ
@@ -199,6 +200,34 @@ function splitColor(run,reference) {
 // Panels for a right-hander sit at the bottom. A linked run keeps them on top.
 const lower=track=>track.direction<0 && !track.legs
 
+// A word above the car for each input. Hits glow green, misses say by how much.
+function callout(p,cam,run,reduced) {
+  const age=(run.car.tick-run.call.tick)/HZ
+  if(age>0.75) return
+  const label=timed(run.call.off), hit=label==='SPOT ON'
+  const c=hit?mint:label==='GOOD'?white:gold, w=label.length*6+9
+  const rise=reduced?0:Math.round(5*(1-Math.min(1,age/0.1))**2)
+  const x=cam.x-Math.floor(w/2), y=(cam.y<68?cam.y+22:cam.y-34)+rise
+  plate(p,x-1,y-1,w+2,15,hit?mint:ink)
+  plate(p,x,y,w,13,ink)
+  p.text(label,x+5,y+3,c)
+  if(!hit || reduced || age>0.3) return
+  for(let i=0;i<10;i++) {
+    const a=i*Math.PI/5, d=17+age*50
+    p.box(cam.x+Math.round(d*Math.cos(a)),cam.y+Math.round(d*Math.sin(a)),2,2,i%2?white:mint)
+  }
+}
+
+// What to chase after this run, in the order it matters.
+function goalNote({assist,lacking,round,stars}, run, reference) {
+  const {gap,medal}=compare(run,reference), cut=cutoffs(reference)
+  const near=run.reason==='finish' && !run.offTime && Object.keys(cut).filter(id=>gap>cut[id]+0.005).at(-1)
+  if(near && gap-cut[near]<=0.055) return 'SO CLOSE! '+Math.max(0.01,gap-cut[near]).toFixed(2)+' FROM '+near
+  if(!medal && lacking>=1 && (assist || lacking>=2) && (reference.help ?? 2)<2) return 'TIMING HELP NEXT TRY'
+  const short=round && round<rounds.length?needed(round+1)-stars:0
+  return short>0?short+(short>1?' STARS':' STAR')+' OPENS ROUND '+(round+1):''
+}
+
 // How far away the next medal is.
 export function chase(run,reference) {
   const {gap,medal}=compare(run,reference)
@@ -268,7 +297,7 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
   const top=p.page(0,0,pw,ph)
   const bottom=p.page(0,height-ph,pw,ph)
   const low=p.page(mx,height-ph,pw,ph)
-  let view,bg,clean,drive
+  let view,bg,clean,drive,painted
   const digits=surface(58,21)
   const {box,text,width:w}=p
   function draw(state) {
@@ -290,7 +319,13 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
       view.fixed=fixed
       bg=scenery(view)
       if(!fixed) clean=scenery(view,false)
+      painted=null
       drive=null
+    }
+    if(!menu && reference.trace && painted!==reference) {
+      if(painted) bg=scenery(view)
+      if(!view.mini) brakeLines(bg,view,reference)
+      painted=reference
     }
     // Draw the big map before GO, not during the first moments of the run.
     if(track.legs && screen==='countdown') drive??=driving(p,portrait,track,mx,my)
@@ -312,7 +347,7 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         cam=drive(run,reference,crossing?reveal:0,reduced,state.ghost)
       }
       if(run.cues) lessonPanel(on(p),ui,state)
-      else timing(p,portrait,car,reference,state.regrip,state.early || car.tick-run.early<0.6*HZ)
+      else timing(p,portrait,car,reference,state.regrip,state.early || car.tick-run.early<0.6*HZ,state)
       if(fixed && (car.curb || car.dirt || car.slip>0.2)) {
         const note=car.curb?'CURB':car.dirt?'OFF ROAD':'SLIDING'
         const y=portrait?109:58
@@ -333,8 +368,9 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
           plate(p,cam.x-20,y,label.length*6+8,13,ink)
           text(label,cam.x-16,y+3,gap<=0.05*car.leg?mint:white)
         }
+        if(run.call) callout(p,cam,run,reduced)
         on(p)
-        ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':cues[car.inputs.length])
+        ui.add('drive',[0,0,w,p.height],state.regrip?'Hold again then release':(state.taps?tapCues:cues)[car.inputs.length])
       }
     } else {
       p.data.set(screen==='result'?clean.data:bg.data)
@@ -352,13 +388,16 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         if(track.legs) numbers(p,view,revealing?undefined:splitColor(car.result,reference))
         ui.announcement=results(corner,portrait,state,reveal,digits).announcement
         const under=portrait?middle:low
+        const goal=goalNote(state,car.result,reference)
+        if(goal) ui.announcement+=' '+goal+'.'
         if(state.daily && state.used===3) lastTry(under,portrait,state,ui)
-        else if(state.daily) legend(under,portrait,lower(track),revealing?'':chase(run.car.result,reference),false)
+        else if(state.daily) legend(under,portrait,lower(track),revealing?'':goal || chase(run.car.result,reference),false)
         else if(state.milestone) {
           legend(under,portrait,false,state.milestone,false)
           ui.announcement+=' '+state.milestone
         }
         else if(state.opened) legend(under,portrait,lower(track),'ROUND '+state.opened+' IS OPEN',false)
+        else if(!revealing && goal) legend(under,portrait,lower(track),goal,false)
         else if(track.legs) legend(under,portrait,false,revealing?'':splitNote(car.result,reference),true)
         else legend(under,portrait,lower(track),'MAP / ESC OR SWIPE RIGHT',true)
       } else {
@@ -366,7 +405,7 @@ export function display(portrait,width=portrait?180:320,height=portrait?320:180)
         drawCar(p,view,car)
         const [x,y]=view.project(car.x,car.y)
         for(let i=0;i<4;i++) box(x-3+i,y-(portrait?19:14)+i,7-i*2,1,gold)
-        instructions(portrait?middle:low,portrait,state.daily)
+        instructions(portrait?middle:low,portrait,state.daily,state.taps)
         if(screen==='preview') preview(on(corner),ui,state)
       }
     }
