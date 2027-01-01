@@ -2,7 +2,7 @@
 
 One Corner is a pixel-art racing game built with plain HTML, CSS, and JavaScript. Brake, turn in and hit the throttle to beat the clock. Win up to 54 stars across 18 campaign rounds, take on a daily corner that gets harder from Monday to Sunday, and practice as often as you like.
 
-Local play requires no npm packages or build step. See the [release audit](reports/One-Corner-Release-Audit.md) for test coverage and remaining checks.
+Local play requires no npm packages or build step. See the [release audit](reports/One-Corner-Release-Audit.md) for test coverage and the [polish report](POLISH.md) for the latest changes.
 
 ## Requirements
 
@@ -84,6 +84,7 @@ Every screen shares the same navigation, focus, and back routing. The `?` button
 
 - **Move focus:** Arrow keys (`Up`/`Down`/`Left`/`Right`) or `Tab`
 - **Select / confirm:** `Space`, `Enter`, or click/tap
+- **On a trackpad:** `Space` is easiest. If holding is awkward, turn on **Tap controls** in Settings: one tap brakes, the next turns, the next is gas
 - **Back / close overlay / pause:** `Escape` (or the `?` / Pause control)
 - **Contextual help:** `?` key or the top-right `?` button
 - **Retry:** `R` on a result, or during a campaign or practice run
@@ -94,7 +95,7 @@ The green highlight follows the arrow keys and the mouse.
 
 ### Driving & guided lesson
 
-1. **Brake:** Hold `Space` (or `Enter`, or press and hold the screen/pad) at the first `NOW` cue.
+1. **Brake:** Hold `Space` (or `Enter`, or press and hold the screen/pad) at the first `NOW` cue, or as the nose reaches the red line painted across the road.
 2. **Turn in:** Release to start steering into the apex.
 3. **Throttle:** Tap once after the apex to power out through the finish.
 
@@ -111,11 +112,11 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
 - **Bounded runs:** Every single-corner run resolves within **15 seconds**, and a linked run within **45** (finish, ran wide, cut inside, stopped, or time up). A run that can no longer finish ends early.
 - **Perfect line:** For every corner, One Corner searches input timings through the same simulation to find the fastest clean line. Medals are measured from it.
 - **Medals** (seconds behind the perfect line, compared to the hundredth):
-  - **Perfect:** `0.03`, clean
+  - **Perfect:** `0.01`, clean
   - **Gold:** `0.20`, clean. On the daily it tightens through the week, down to about `0.04`.
   - **Silver:** `0.40`
   - **Bronze:** `0.95`
-  - A run of three linked corners allows more: Perfect `0.15`, Gold `0.17` to `0.26`, Silver `1.00`, Bronze `3.00`.
+  - A run of three linked corners allows more: Perfect `0.10`, Gold `0.17` to `0.26`, Silver `1.00`, Bronze `3.00`.
   - The cues sit close to the perfect line but not on it, so precise timing earns Perfect far more often than luck does.
   - A short slide off the road (up to 0.6 s) costs the gold, not the run.
 - **Result screen:** Your amber line over the perfect line, exit speed and time to the hundredth, the gap, the distance to the next medal, one timing tip with an amount, and Try Again, Menu or Next, and Share.
@@ -139,8 +140,8 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
   | Wednesday | One bend | Wet, curb | No NOW cue |
   | Thursday | S-bend |  | No NOW cue |
   | Friday | Double | Curb | No NOW cue |
-  | Saturday | Chicane | Curb, narrow | Trackside boards only |
-  | Sunday | S-bend | Wet, curb, bumps | Trackside boards only |
+  | Saturday | Chicane | Curb, narrow | Red braking line only |
+  | Sunday | S-bend | Wet, curb, bumps | Red braking line only |
 - Each weekday has at least 58 solved corners in `src/checked.js`, so the calendar starts to repeat after about 13 months. Add rows with `scripts/find-corners.mjs`.
 - Entering **Daily Corner** locks that day's corner number so midnight cannot move an active run.
 - Each daily corner allows **3 tries**. A try is spent immediately at **GO** (including restarts from Pause) and persisted right away. Pausing before GO or opening help never spends a try.
@@ -150,7 +151,7 @@ Steering assistance guides the car toward the apex and exit while grip, speed, a
 
 ## Campaign
 
-Eighteen rounds on two pages, unlimited tries. Bronze, silver and gold give 1, 2 and 3 stars, and stars open later rounds. The countdown fades as you go: rounds 1-4 show the NOW cue, 5-8 only the bar, 9-12 only the trackside boards. Every catch the daily uses is taught here first. In the campaign, practice and the daily, a ghost of your best run drives with you.
+Eighteen rounds on two pages, unlimited tries. Bronze, silver and gold give 1, 2 and 3 stars, and stars open later rounds. The countdown fades as you go: rounds 1-4 show the NOW cue, 5-8 only the bar, 9-12 only the red braking line. Two tries in a row without a medal bring the next timing aid back for the third. Every catch the daily uses is taught here first. In the campaign, practice and the daily, a ghost of your best run drives with you.
 
 The catches keep the same three controls:
 
